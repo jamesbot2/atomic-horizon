@@ -27,14 +27,15 @@ export class DetonationSequence {
     return this.fireball.pointsCount + this.shockwave.pointsCount + this.cloud.pointsCount
   }
 
-  update(dt: number, t: number, viewH: number): void {
+  update(dt: number, t: number, viewH: number, cameraPos: THREE.Vector3): void {
     this.fireball.update(dt, t)
     this.shockwave.update(dt, t)
-    this.cloud.update(dt, t, viewH)
+    this.cloud.update(dt, t, viewH, cameraPos)
     this.dust.update(t, viewH)
   }
 
   onSeek(): void {
+    this.fireball.onSeek()
     this.shockwave.onSeek()
     this.cloud.onSeek()
   }

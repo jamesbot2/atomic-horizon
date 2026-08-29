@@ -14,7 +14,7 @@ export function generateTextures(): GeneratedTextures {
 }
 
 function makePuff(): THREE.Texture {
-  const size = 256
+  const size = 320
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
@@ -23,34 +23,35 @@ function makePuff(): THREE.Texture {
 
   const rnd = mulberry32(90210)
 
-  // ~46 overlapping soft blobs -> lumpy, asymmetrical puff
-  for (let i = 0; i < 46; i++) {
-    const cx = size * (0.3 + rnd() * 0.4)
-    const cy = size * (0.3 + rnd() * 0.4)
-    const r = size * (0.09 + rnd() * 0.2)
+  // ~90 large overlapping soft blobs -> lumpy, asymmetrical puff with
+  // no obvious circular rim (cells must disappear into the cloud volume)
+  for (let i = 0; i < 90; i++) {
+    const cx = size * (0.25 + rnd() * 0.5)
+    const cy = size * (0.25 + rnd() * 0.5)
+    const r = size * (0.08 + rnd() * 0.24)
     const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r)
-    const a = 0.05 + rnd() * 0.1
+    const a = 0.03 + rnd() * 0.085
     g.addColorStop(0, `rgba(255,255,255,${a})`)
-    g.addColorStop(0.7, `rgba(255,255,255,${a * 0.55})`)
+    g.addColorStop(0.65, `rgba(255,255,255,${a * 0.6})`)
     g.addColorStop(1, 'rgba(255,255,255,0)')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, size, size)
   }
 
-  // core body
-  const core = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size * 0.46)
-  core.addColorStop(0, 'rgba(255,255,255,0.5)')
-  core.addColorStop(0.55, 'rgba(255,255,255,0.28)')
+  // soft wide body
+  const core = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size * 0.5)
+  core.addColorStop(0, 'rgba(255,255,255,0.26)')
+  core.addColorStop(0.55, 'rgba(255,255,255,0.14)')
   core.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = core
   ctx.fillRect(0, 0, size, size)
 
   // speckle noise
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 1400; i++) {
     const x = rnd() * size
     const y = rnd() * size
-    ctx.fillStyle = `rgba(255,255,255,${0.02 + rnd() * 0.05})`
-    ctx.fillRect(x, y, 1.4, 1.4)
+    ctx.fillStyle = `rgba(255,255,255,${0.015 + rnd() * 0.04})`
+    ctx.fillRect(x, y, 1.6, 1.6)
   }
 
   const tex = new THREE.CanvasTexture(canvas)

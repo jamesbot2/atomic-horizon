@@ -76,14 +76,14 @@ export function shockRadius(t: number): number {
 export function columnHeight(t: number): number {
   const f = t - 32
   if (f < 0) return 0
-  return (1 - Math.exp(-f / 6.5)) * 46
+  return (1 - Math.exp(-f / 6.5)) * 40
 }
 
-/** Mushroom cap radius. */
+/** Mushroom cap radius — dominates the composition once formed. */
 export function capRadius(t: number): number {
   const f = t - 40
   if (f < 0) return 0
-  return 2 + (1 - Math.exp(-f / 5)) * 16
+  return 2 + (1 - Math.exp(-f / 5)) * 19
 }
 
 /** Overall dust / haze level. */

@@ -164,23 +164,23 @@ export class CameraController {
       }
     }
 
-    // ---- MUSHROOM 55-95: slow orbit around the cloud ----
+    // ---- MUSHROOM 55-95: slow wide orbit, whole cloud in frame ----
     if (t < C.FINAL) {
-      const a = (t - C.MUSHROOM) * 0.045
+      const a = (t - C.MUSHROOM) * 0.04
       return {
-        pos: V3(Math.cos(a) * 36, 13 + Math.sin(a * 0.7) * 4, Math.sin(a) * 36),
-        look: V3(0, 21, 0),
-        fov: 52,
+        pos: V3(Math.cos(a) * 54, 14 + Math.sin(a * 0.7) * 3, Math.sin(a) * 54),
+        look: V3(0, 28, 0),
+        fov: 58,
         shake: 0.05,
       }
     }
 
-    // ---- FINAL 95+: settle into the wide composition ----
+    // ---- FINAL 95+: settle into the wide reference composition ----
     const u = clamp01((t - C.FINAL) / 10)
     return {
-      pos: V3(0, 10 + u * 0, 48),
-      look: V3(0, 18, 0),
-      fov: 50,
+      pos: V3(0, 12, 64),
+      look: V3(0, 26, 0),
+      fov: 62,
       shake: 0.04 * smooth(1 - u) + 0.015,
     }
   }

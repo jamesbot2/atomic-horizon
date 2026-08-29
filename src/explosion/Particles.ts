@@ -112,8 +112,14 @@ export class Particles {
     this.tint = new Float32Array(capacity)
 
     const seeds = new Float32Array(capacity)
-    for (let i = 0; i < capacity; i++) seeds[i] = Math.random()
+    const rots = new Float32Array(capacity)
+    for (let i = 0; i < capacity; i++) {
+      seeds[i] = Math.random()
+      rots[i] = Math.random() * Math.PI * 2
+    }
     this.seedAttr.set(seeds)
+    const rotAttr = new THREE.BufferAttribute(rots, 1)
+    geo.setAttribute('aRot', rotAttr)
   }
 
   spawn(p: ParticleSpawn): void {
