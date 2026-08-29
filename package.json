@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:models": "node scripts/build-models.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

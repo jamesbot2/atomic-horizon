@@ -20,8 +20,22 @@ a terminal controlling a mysterious atmospheric detonation simulation.
 
 ## Features
 
-- **Full cinematic timeline** — approach → release → free fall → descent →
-  flash → fireball → shockwave → column → mushroom cloud → final dark scene.
+- **Two independent time systems** — the SIMULATION timeline (0–120s,
+  scrub bar) and the ENVIRONMENT TIME OF DAY (00:00–23:59, drag slider +
+  presets + HH:MM clock). Changing the clock never touches the cinematic
+  timeline.
+- **Full 24-hour environment cycle** — continuous deep night → dawn →
+  sunrise → morning → noon → golden hour → sunset → dusk → night. Sun
+  position/color/intensity, sky scattering, horizon band, stars, city
+  windows, terrain lighting and exposure all follow the clock.
+- **GLB hero models** — original aircraft, payload and skyline archetypes
+  built from clean lathe/extrude profiles (no primitive intersections),
+  with PBR standard materials, emissive nav lights and window emissive
+  maps. Primitive builders remain as load-failure fallbacks.
+- **PBR terrain** — ambientCG CC0 color/normal/roughness maps + asphalt
+  pad, sun-lit in the terrain shader with detonation glow/scorch on top.
+- **Terminal loading screen** — per-asset progress bars and an
+  [ ENTER SIMULATION ] gate before the cinematic starts.
 - **Interactive timeline bar** — scrub/drag to any second (forward and
   backward), phase jump chips (1–7), phase markers, playback speed
   (0.25×–2×, persisted), time/phase readout. Scrubbing pauses and resumes
@@ -41,18 +55,15 @@ a terminal controlling a mysterious atmospheric detonation simulation.
 - **Layered turbulent fireball** — GLSL simplex-noise displaced core with
   white→yellow→orange→smoke age ramp, four secondary fire lobes, three
   additive glow halos, rising embers.
-- **Cinematic postprocessing** — UnrealBloom, ACES tone mapping, film grain,
-  chromatic aberration, vignette, scanlines, animated exposure and a
-  screen-space flash overlay with whiteout recovery.
-- **Procedural environment** — original multi-part fictional aircraft and
-  payload prop, instanced dark city skyline with hero towers (shader
-  side-lit by the glow), noise-displaced terrain with scorch, stars, horizon
-  haze, descent cloud banks, drifting ash.
+- **Cinematic postprocessing** — UnrealBloom (threshold adapts to
+  daylight), ACES tone mapping, film grain, chromatic aberration,
+  vignette, scanlines, animated exposure and a screen-space flash
+  overlay with whiteout recovery.
 - **Terminal HUD** — fictional diagnostics, event feed, countdown, telemetry
   (SCENE / T / FPS / PTS / RES / AUDIO), letterbox bars, CRT flicker.
 - **Responsive** — desktop-first (2560×1440 → 1366×768), usable on mobile.
 
-All visual assets are procedural — see [docs/ASSETS.md](docs/ASSETS.md).
+Asset licensing: see [docs/ASSETS.md](docs/ASSETS.md).
 
 ## Visual design
 
