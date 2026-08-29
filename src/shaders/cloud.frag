@@ -16,14 +16,14 @@ void main() {
   uv = mat2(c, -s, s, c) * uv + 0.5;
 
   vec4 tex = texture2D(uTex, uv);
-  vec3 smoke = vec3(0.075, 0.05, 0.037);
-  vec3 warm = vec3(1.0, 0.55, 0.18);
-  vec3 hot = vec3(1.05, 0.85, 0.5);
+  vec3 smoke = vec3(0.05, 0.034, 0.026);
+  vec3 warm = vec3(0.8, 0.4, 0.12);
+  vec3 hot = vec3(1.0, 0.8, 0.45);
   vec3 col = mix(smoke, warm, clamp(vTint, 0.0, 1.0));
   col = mix(col, hot, clamp(vTint - 0.55, 0.0, 1.0) * 2.2);
   col *= 0.8 + vSeed * 0.5;
   // darken toward near-black smoke (outer layers darken over time)
-  col = mix(col, vec3(0.045, 0.034, 0.028), uDarken * (1.0 - vTint * 0.75));
+  col = mix(col, vec3(0.04, 0.03, 0.024), uDarken * (1.0 - vTint * 0.75));
 
   float a = pow(tex.a, 1.45) * vAlpha * uGlobalAlpha;
   if (a < 0.004) discard;

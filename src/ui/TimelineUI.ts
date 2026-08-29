@@ -50,6 +50,7 @@ export class TimelineUI {
   private dragging = false
   private wasRunning = false
   private lastRendered = -1
+  private lastPaused = false
 
   constructor(
     private timeline: TimelineController,
@@ -191,8 +192,11 @@ export class TimelineUI {
 
   update(s: HudSnapshot): void {
     const t = s.t
-    if (Math.abs(t - this.lastRendered) < 0.02 && !this.dragging) return
+    const tChanged = Math.abs(t - this.lastRendered) > 0.02
+    const pausedChanged = s.paused !== this.lastPaused
+    if (!tChanged && !pausedChanged && !this.dragging) return
     this.lastRendered = t
+    this.lastPaused = s.paused
 
     const pct = (t / this.timeline.duration) * 100
     this.fillEl.style.width = `${pct}%`

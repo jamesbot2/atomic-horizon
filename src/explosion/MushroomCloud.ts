@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { capRadius, columnHeight, fadeToDark, glowLevel, smooth } from '../core/Curves'
 import { fbm3, mulberry32 } from '../core/Noise'
 import type { GeneratedTextures } from '../core/Textures'
-import { Particles, updateCloudUniforms } from './Particles'
+import { updateCloudUniforms } from './Particles'
 
 interface CellParams {
   u: number
@@ -24,6 +24,8 @@ interface LayerOptions {
   darken: number
   renderOrder: number
   globalAlpha: number
+  /** per-cell alpha multiplier for this layer */
+  alphaScale: number
   /** camera-depth alpha modulation: 'smoke' darkens in front, 'glow' fades in front */
   depth: 'smoke' | 'glow' | 'none'
 }
@@ -107,13 +109,13 @@ class CloudLayer {
           float s = sin(vRot);
           uv = mat2(c, -s, s, c) * uv + 0.5;
           vec4 tex = texture2D(uTex, uv);
-          vec3 smoke = vec3(0.075, 0.05, 0.037);
-          vec3 warm = vec3(1.0, 0.55, 0.18);
-          vec3 hot = vec3(1.05, 0.85, 0.5);
+          vec3 smoke = vec3(0.05, 0.034, 0.026);
+          vec3 warm = vec3(0.8, 0.4, 0.12);
+          vec3 hot = vec3(1.0, 0.8, 0.45);
           vec3 col = mix(smoke, warm, clamp(vTint, 0.0, 1.0));
           col = mix(col, hot, clamp(vTint - 0.55, 0.0, 1.0) * 2.2);
           col *= 0.8 + vSeed * 0.5;
-          col = mix(col, vec3(0.045, 0.034, 0.028), uDarken * (1.0 - vTint * 0.75));
+          col = mix(col, vec3(0.04, 0.03, 0.024), uDarken * (1.0 - vTint * 0.75));
           float a = pow(tex.a, 1.45) * vAlpha * uGlobalAlpha;
           if (a < 0.004) discard;
           gl_FragColor = vec4(col, a);
@@ -173,11 +175,13 @@ class CloudLayer {
       const size = this.shape(c, t, out)
       this.posAttr.setXYZ(i, out.x, out.y, out.z)
       this.sizeAttr.setX(i, size)
-      let a = this.alpha(c, t)
+      let a = this.alpha(c, t) * this.opts.alphaScale
       if (this.opts.depth !== 'none') {
         const d = out.distanceTo(cameraPos)
         const depth01 = Math.min(1, Math.max(0, (d - 18) / 90))
-        a *= this.opts.depth === 'smoke' ? 0.55 + 0.85 * depth01 : 0.3 + 0.7 * depth01
+        // dark smoke: dense on the near side (occludes the bright interior),
+        // thin on the far side (glow shows through the back)
+        a *= this.opts.depth === 'smoke' ? Math.max(0.25, 1.35 - 0.85 * depth01) : 0.3 + 0.7 * depth01
       }
       this.alphaAttr.setX(i, a)
     }
@@ -278,6 +282,32 @@ const baseShape = (p: CellParams, t: number, out: THREE.Vector3): number => {
 const fadeIn = (p: CellParams, t: number, dur = 2.6): number => smooth((t - p.spawn) / dur)
 const fadeOut = (_p: CellParams, t: number): number => 1 - smooth((t - 98) / 28)
 
+/** Ember cells — rising sparks around the stem/cap, deterministic in t. */
+function emberSpawnTime(p: CellParams): number {
+  return 28 + (p.seed / 40) * 7 + p.v * 0.4
+}
+
+const emberShape = (p: CellParams, t: number, out: THREE.Vector3): number => {
+  const spawnT = emberSpawnTime(p)
+  const u = t - spawnT
+  if (u < 0 || u > 4.6) {
+    out.set(0, -60, 0)
+    return 0
+  }
+  const R = capRadius(t)
+  const h = columnHeight(t)
+  const ang = p.seed * TAU * 3 + t * 0.06
+  const rr = (0.4 + p.dist * 0.6) * Math.max(1.5, R * 0.55) * (0.3 + 0.55 * (u / 4.6))
+  const yy = h * (0.2 + 0.6 * (u / 4.6)) + 1.6 * Math.sin(u * 1.7 + p.seed * 9)
+  out.set(Math.cos(ang) * rr, yy, Math.sin(ang) * rr)
+  return p.size * (1.3 - 0.6 * (u / 4.6))
+}
+
+const emberAlpha = (p: CellParams, t: number): number => {
+  const u = t - emberSpawnTime(p)
+  return smooth(u / 0.5) * (1 - smooth((u - 3.4) / 1.2))
+}
+
 /* ------------------------------------------------------------------ */
 /*  MushroomCloud                                                      */
 /* ------------------------------------------------------------------ */
@@ -303,47 +333,50 @@ export class MushroomCloud {
   private stemOuter: CloudLayer
   private capGlow: CloudLayer
   private baseSkirt: CloudLayer
-  readonly embers: Particles
+  private embers: CloudLayer
 
   private macroSprites: THREE.Sprite[]
   private macroMats: THREE.SpriteMaterial[]
   private glowSprites: THREE.Sprite[]
   private glowMats: THREE.SpriteMaterial[]
 
-  private spawnAccum = 0
-
   constructor(textures: GeneratedTextures) {
-    const L = (opts: Partial<LayerOptions> & { blending: THREE.Blending; renderOrder: number; darken: number; depth: LayerOptions['depth'] }): LayerOptions => ({
-      globalAlpha: 0.8,
+    const L = (opts: Partial<LayerOptions> & { blending: THREE.Blending; renderOrder: number; darken: number; depth: LayerOptions['depth']; alphaScale: number }): LayerOptions => ({
+      globalAlpha: 0.65,
       ...opts,
     })
 
-    this.hotCore = new CloudLayer(60, textures, stemShape, (p, t) => fadeIn(p, t, 1.8) * fadeOut(p, t) * 0.85, 4001, 32, 8, 2.4, 2.6, L({ blending: THREE.AdditiveBlending, renderOrder: 7, darken: 0, depth: 'glow' }))
+    this.hotCore = new CloudLayer(60, textures, stemShape, (p, t) => fadeIn(p, t, 1.8) * fadeOut(p, t) * 0.85, 4001, 32, 8, 2.4, 2.6, L({ blending: THREE.AdditiveBlending, renderOrder: 1, darken: 0, depth: 'glow', alphaScale: 0.4, globalAlpha: 0.6 }))
     this.hotCore.setTints(() => 1)
 
-    this.capInner = new CloudLayer(120, textures, capShape, (p, t) => fadeIn(p, t, 2.8) * fadeOut(p, t), 4101, 41, 12, 5, 5, L({ blending: THREE.NormalBlending, renderOrder: 6, darken: 0.15, depth: 'smoke' }))
-    this.capInner.setTints((c) => 0.5 + (1 - c.u) * 0.3)
+    this.capInner = new CloudLayer(120, textures, capShape, (p, t) => fadeIn(p, t, 2.8) * fadeOut(p, t), 4101, 41, 12, 5, 5, L({ blending: THREE.NormalBlending, renderOrder: 4, darken: 0.3, depth: 'smoke', alphaScale: 0.5 }))
+    this.capInner.setTints((c) => 0.4 + (1 - c.u) * 0.25)
 
-    this.capMid = new CloudLayer(160, textures, capShape, (p, t) => fadeIn(p, t, 3.2) * fadeOut(p, t), 4202, 42, 14, 6.5, 6.5, L({ blending: THREE.NormalBlending, renderOrder: 5, darken: 0.4, depth: 'smoke' }))
-    this.capMid.setTints((c) => 0.25 + (1 - c.u) * 0.25)
+    this.capMid = new CloudLayer(160, textures, capShape, (p, t) => fadeIn(p, t, 3.2) * fadeOut(p, t), 4202, 42, 14, 6.5, 6.5, L({ blending: THREE.NormalBlending, renderOrder: 5, darken: 0.6, depth: 'smoke', alphaScale: 0.55 }))
+    this.capMid.setTints((c) => 0.18 + (1 - c.u) * 0.17)
 
-    this.capOuter = new CloudLayer(180, textures, capShape, (p, t) => fadeIn(p, t, 4) * fadeOut(p, t), 4303, 44, 16, 8.5, 9.5, L({ blending: THREE.NormalBlending, renderOrder: 4, darken: 0.75, depth: 'smoke' }))
-    this.capOuter.setTints((c) => 0.05 + c.dist * 0.16)
+    this.capOuter = new CloudLayer(180, textures, capShape, (p, t) => fadeIn(p, t, 4) * fadeOut(p, t), 4303, 44, 16, 8.5, 9.5, L({ blending: THREE.NormalBlending, renderOrder: 6, darken: 0.9, depth: 'smoke', alphaScale: 0.9 }))
+    this.capOuter.setTints((c) => 0.04 + c.dist * 0.1)
 
-    this.capEdge = new CloudLayer(100, textures, capShape, (p, t) => fadeIn(p, t, 5) * fadeOut(p, t), 4404, 47, 18, 11, 13, L({ blending: THREE.NormalBlending, renderOrder: 3, darken: 1, depth: 'smoke' }))
+    this.capEdge = new CloudLayer(100, textures, capShape, (p, t) => fadeIn(p, t, 5) * fadeOut(p, t), 4404, 47, 18, 11, 13, L({ blending: THREE.NormalBlending, renderOrder: 7, darken: 1, depth: 'smoke', alphaScale: 1.0 }))
     this.capEdge.setTints(() => 0.0)
 
-    this.stemInner = new CloudLayer(80, textures, stemShape, (p, t) => fadeIn(p, t, 2.2) * fadeOut(p, t) * 0.9, 4505, 32.5, 9, 4, 4, L({ blending: THREE.AdditiveBlending, renderOrder: 7, darken: 0.05, depth: 'glow' }))
+    this.stemInner = new CloudLayer(80, textures, stemShape, (p, t) => fadeIn(p, t, 2.2) * fadeOut(p, t) * 0.9, 4505, 32.5, 9, 4, 4, L({ blending: THREE.AdditiveBlending, renderOrder: 2, darken: 0.05, depth: 'glow', alphaScale: 0.35, globalAlpha: 0.55 }))
     this.stemInner.setTints((c) => 0.6 + c.u * 0.35)
 
-    this.stemOuter = new CloudLayer(150, textures, stemShape, (p, t) => fadeIn(p, t, 3) * fadeOut(p, t), 4606, 33, 11, 7, 8, L({ blending: THREE.NormalBlending, renderOrder: 2, darken: 0.7, depth: 'smoke' }))
-    this.stemOuter.setTints((c) => 0.05 + c.u * 0.16)
+    this.stemOuter = new CloudLayer(150, textures, stemShape, (p, t) => fadeIn(p, t, 3) * fadeOut(p, t), 4606, 33, 11, 7, 8, L({ blending: THREE.NormalBlending, renderOrder: 5, darken: 0.85, depth: 'smoke', alphaScale: 0.85 }))
+    this.stemOuter.setTints((c) => 0.04 + c.u * 0.12)
 
-    this.capGlow = new CloudLayer(55, textures, capGlowShape, (p, t) => fadeIn(p, t, 2.4) * fadeOut(p, t), 4707, 42, 10, 3.6, 3, L({ blending: THREE.AdditiveBlending, renderOrder: 8, darken: 0, depth: 'glow' }))
+    this.capGlow = new CloudLayer(55, textures, capGlowShape, (p, t) => fadeIn(p, t, 2.4) * fadeOut(p, t), 4707, 42, 10, 3.6, 3, L({ blending: THREE.AdditiveBlending, renderOrder: 3, darken: 0, depth: 'glow', alphaScale: 0.55, globalAlpha: 0.5 }))
     this.capGlow.setTints(() => 1)
 
-    this.baseSkirt = new CloudLayer(70, textures, baseShape, (p, t) => fadeIn(p, t, 2.8) * fadeOut(p, t), 4808, 34, 10, 4.5, 3.5, L({ blending: THREE.NormalBlending, renderOrder: 1, darken: 0.5, depth: 'smoke' }))
-    this.baseSkirt.setTints((c) => 0.08 + c.u * 0.2)
+    this.baseSkirt = new CloudLayer(70, textures, baseShape, (p, t) => fadeIn(p, t, 2.8) * fadeOut(p, t), 4808, 34, 10, 4.5, 3.5, L({ blending: THREE.NormalBlending, renderOrder: 0, darken: 0.8, depth: 'smoke', alphaScale: 0.8 }))
+    this.baseSkirt.setTints((c) => 0.06 + c.u * 0.16)
+
+    // deterministic ember layer — a pure function of t (seeking replays it
+    // identically, unlike time-integrated particles)
+    this.embers = new CloudLayer(140, textures, emberShape, emberAlpha, 4909, 28, 7, 0.6, 1.0, L({ blending: THREE.AdditiveBlending, renderOrder: 8, darken: 0, depth: 'glow', alphaScale: 0.8, globalAlpha: 0.85 }))
+    this.embers.setTints(() => 1)
 
     // macro rolling smoke masses around the cap rim
     this.macroSprites = []
@@ -357,7 +390,7 @@ export class MushroomCloud {
         depthWrite: false,
       })
       const s = new THREE.Sprite(mat)
-      s.renderOrder = 3
+      s.renderOrder = 6
       this.macroSprites.push(s)
       this.macroMats.push(mat)
       this.group.add(s)
@@ -374,14 +407,11 @@ export class MushroomCloud {
         blending: THREE.AdditiveBlending,
       })
       const s = new THREE.Sprite(mat)
-      s.renderOrder = 8
+      s.renderOrder = 3
       this.glowSprites.push(s)
       this.glowMats.push(mat)
       this.group.add(s)
     }
-
-    this.embers = new Particles(180, textures, { blending: THREE.AdditiveBlending })
-    this.embers.points.renderOrder = 9
 
     this.group.add(
       this.baseSkirt.points,
@@ -408,11 +438,11 @@ export class MushroomCloud {
       this.stemOuter.cells.length +
       this.capGlow.cells.length +
       this.baseSkirt.cells.length +
-      this.embers.count
+      this.embers.cells.length
     )
   }
 
-  update(dt: number, t: number, viewH: number, cameraPos: THREE.Vector3): void {
+  update(_dt: number, t: number, viewH: number, cameraPos: THREE.Vector3): void {
     const dim = 1 - fadeToDark(t) * 0.82
     const glow = glowLevel(t)
 
@@ -450,32 +480,12 @@ export class MushroomCloud {
       m.opacity = rimActive ? (0.2 + 0.08 * i) * dim * glow : 0
     }
 
-    // embers drifting around the stem / under the cap
-    const rate = R > 1 ? 12 + 26 * glow : 0
-    this.spawnAccum += rate * dt
-    const rnd = mulberry32(Math.floor(t * 13) + 3)
-    const v = new THREE.Vector3()
-    while (this.spawnAccum >= 1) {
-      this.spawnAccum -= 1
-      const ang = rnd() * TAU
-      const r = Math.max(1.5, R * 0.5) * (0.4 + rnd() * 0.6)
-      v.set(Math.cos(ang) * r, h * (0.55 + rnd() * 0.4), Math.sin(ang) * r)
-      this.embers.spawn({
-        pos: v,
-        vel: new THREE.Vector3((rnd() - 0.5) * 3, 1.5 + rnd() * 3, (rnd() - 0.5) * 3),
-        life: 1.4 + rnd() * 2.2,
-        size0: 0.7 + rnd() * 1,
-        size1: 0.1,
-        tint: 1,
-        grav: 0.5,
-        drag: 0.4,
-      })
-    }
-    this.embers.update(dt)
+    // deterministic ember layer (pure function of t)
+    this.embers.update(t, viewH, cameraPos)
   }
 
   onSeek(): void {
-    this.embers.clear()
+    /* all layers are pure functions of t — nothing to reset */
   }
 
   dispose(): void {
