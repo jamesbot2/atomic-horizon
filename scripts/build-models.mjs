@@ -211,11 +211,11 @@ function buildAircraft() {
     const u = i / 64 // 0 = tail, 1 = nose
     const y = -6.5 + u * 12.9
     let r
-    if (u < 0.12) r = 0.04 + (u / 0.12) * 0.2 // tail cone
-    else if (u < 0.28) r = 0.24 + ((u - 0.12) / 0.16) * 0.3 // rear taper
-    else if (u < 0.75) r = 0.54 + ((u - 0.28) / 0.47) * 0.2 // barrel
-    else if (u < 0.9) r = 0.74 - ((u - 0.75) / 0.15) * 0.26 // nose taper
-    else r = 0.48 * (1 - (u - 0.9) / 0.1) + 0.02 // nose tip
+    if (u < 0.12) r = 0.2 + (u / 0.12) * 0.16 // BLUNT tail cone (APU exhaust)
+    else if (u < 0.28) r = 0.36 + ((u - 0.12) / 0.16) * 0.2 // rear taper
+    else if (u < 0.75) r = 0.56 + ((u - 0.28) / 0.47) * 0.18 // barrel
+    else if (u < 0.9) r = 0.74 - ((u - 0.75) / 0.15) * 0.3 // nose taper
+    else r = 0.44 * (1 - (u - 0.9) / 0.1) + 0.02 // pointed nose tip
     fusProfile.push([r, y])
   }
   const fus = new THREE.Mesh(
