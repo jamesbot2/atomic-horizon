@@ -55,18 +55,27 @@ const EVENTS: TimelineEvent[] = [
  * identically.
  */
 export class TimelineController {
+  /** Current timeline position in seconds (deterministic source of truth). */
   time = 0
   running = true
+  /** Playback speed multiplier — affects timeline only, not seek targets. */
+  speed = 1
+  /** Total simulation duration in seconds. */
+  readonly duration = 120
 
   onEvent: ((e: TimelineEvent) => void) | null = null
   onSeek: (() => void) | null = null
 
   private fired = new Set<number>()
 
+  setSpeed(v: number): void {
+    this.speed = Math.min(4, Math.max(0.1, v))
+  }
+
   update(dt: number): void {
     if (!this.running) return
     const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0
-    this.time = Math.min(this.time + safeDt, 600)
+    this.time = Math.min(this.time + safeDt * this.speed, this.duration)
     for (let i = 0; i < EVENTS.length; i++) {
       const e = EVENTS[i]
       if (!this.fired.has(i) && e.time <= this.time) {
@@ -89,13 +98,15 @@ export class TimelineController {
     return this.running
   }
 
-  seek(t: number): void {
-    this.time = Math.min(Math.max(t, 0), 600)
+  seek(t: number, fireEvents = true): void {
+    this.time = Math.min(Math.max(t, 0), this.duration)
     this.fired.clear()
-    for (let i = 0; i < EVENTS.length; i++) {
-      if (EVENTS[i].time <= this.time) {
-        this.fired.add(i)
-        this.onEvent?.(EVENTS[i])
+    if (fireEvents) {
+      for (let i = 0; i < EVENTS.length; i++) {
+        if (EVENTS[i].time <= this.time) {
+          this.fired.add(i)
+          this.onEvent?.(EVENTS[i])
+        }
       }
     }
     this.onSeek?.()

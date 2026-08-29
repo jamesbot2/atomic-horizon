@@ -51,14 +51,31 @@
           <div class="hud-line"><span>FPS</span><b id="hud-fps">--</b></div>
           <div class="hud-line"><span>PTS</span><b id="hud-pts">0</b></div>
           <div class="hud-line"><span>RES</span><b id="hud-res">--x--</b></div>
+          <div class="hud-line"><span>AUDIO</span><b id="hud-audio">LOCKED</b></div>
+          <div class="hud-line"><span>MASTER</span><b id="hud-vol">--</b></div>
         </div>
 
         <div id="announce" aria-hidden="true"></div>
 
-        <div class="hud-bottom">
-          <span>1-7 SCENE</span><span>SPACE PAUSE</span><span>R RESET</span><span>F FULLSCREEN</span
-          ><span>H HUD</span><span>M MUTE</span>
-          <b id="hud-status" class="st-run">RUNNING</b>
+        <div id="timeline">
+          <div class="tl-row">
+            <div class="tl-phases" id="tl-phases"></div>
+            <div class="tl-time">
+              <span id="tl-current">T+ 00:00.00</span><span class="tl-dim"> / </span
+              ><span id="tl-total" class="tl-dim">02:00.00</span>
+            </div>
+            <div class="tl-phase-label" id="tl-phase-label">PHASE: BOOT</div>
+          </div>
+          <div class="tl-track" id="tl-track">
+            <div class="tl-markers" id="tl-markers"></div>
+            <div class="tl-fill" id="tl-fill"></div>
+            <div class="tl-handle" id="tl-handle"></div>
+          </div>
+          <div class="tl-row">
+            <div class="tl-keys">SPACE PAUSE · R RESET · F FULLSCREEN · H HUD · M MUTE · +/- VOL</div>
+            <div class="tl-speed" id="tl-speed"></div>
+            <b id="hud-status" class="st-run">RUNNING</b>
+          </div>
         </div>
       </div>
 

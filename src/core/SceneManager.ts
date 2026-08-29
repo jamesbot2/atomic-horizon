@@ -28,6 +28,8 @@ export interface HudSnapshot {
   w: number
   h: number
   paused: boolean
+  speed: number
+  duration: number
 }
 
 const COLD_FOG = new THREE.Color(0x04060a)
@@ -39,6 +41,11 @@ const SCENE_TIMES = [0, C.RELEASE, C.DESCENT, C.FLASH, C.FIREBALL, C.MUSHROOM, C
 export class SceneManager {
   readonly timeline = new TimelineController()
   onSnapshot: ((s: HudSnapshot) => void) | null = null
+
+  /** Per-frame audio synchronization hook (t, running). */
+  audioTick: ((t: number, running: boolean) => void) | null = null
+  /** Called after every seek so audio one-shots reset their guards. */
+  audioSeek: (() => void) | null = null
 
   private renderer: Renderer
   private scene = new THREE.Scene()
@@ -102,10 +109,15 @@ export class SceneManager {
     // NOTE: the render loop is started explicitly via start().
   }
 
+  /** Jump to an arbitrary timeline position (forward or backward). */
+  seekTo(t: number): void {
+    this.timeline.seek(t, true)
+    this.handleSeek()
+  }
+
   seekPhase(index: number): void {
     const i = Math.min(Math.max(index, 0), SCENE_TIMES.length - 1)
-    this.timeline.seek(SCENE_TIMES[i])
-    this.handleSeek()
+    this.seekTo(SCENE_TIMES[i])
   }
 
   restart(): void {
@@ -121,6 +133,7 @@ export class SceneManager {
     this.approach.onSeek()
     this.drop.onSeek()
     this.detonation.onSeek()
+    this.audioSeek?.()
     this.cameraCtrl.orbitActive = false
     this.orbit.enabled = false
     this.cameraCtrl.reset(this.timeline.time, { payload: this.approach.payloadPos })
@@ -138,6 +151,7 @@ export class SceneManager {
 
     this.timeline.update(dt)
     const tt = this.timeline.time
+    this.audioTick?.(tt, this.timeline.running)
 
     // ---- update systems ----
     const ctx = { payload: this.approach.payloadPos }
@@ -200,6 +214,8 @@ export class SceneManager {
       w: this.renderer.width,
       h: this.renderer.height,
       paused: !this.timeline.running,
+      speed: this.timeline.speed,
+      duration: this.timeline.duration,
     })
   }
 

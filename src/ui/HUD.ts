@@ -19,7 +19,7 @@ export class HUD {
   constructor(timeline: TimelineController) {
     const ids = [
       'alt-line', 'conv-bar', 'dist-val', 'countdown', 'hud-scene', 'hud-t',
-      'hud-fps', 'hud-pts', 'hud-res', 'hud-status',
+      'hud-fps', 'hud-pts', 'hud-res', 'hud-audio', 'hud-vol',
     ]
     this.els = {}
     for (const id of ids) this.els[id] = document.getElementById(id) as HTMLElement
@@ -62,14 +62,7 @@ export class HUD {
     this.els['hud-pts'].textContent = s.pts >= 1000 ? `${(s.pts / 1000).toFixed(1)}k` : String(s.pts)
     this.els['hud-res'].textContent = `${s.w}x${s.h}`
 
-    const status = this.els['hud-status']
-    if (s.paused) {
-      status.textContent = 'PAUSED'
-      status.classList.add('st-paused')
-    } else {
-      status.textContent = 'RUNNING'
-      status.classList.remove('st-paused')
-    }
+    // playback status is rendered by the TimelineUI bottom bar
 
     // animated diagnostics (fictional values)
     const filled = Math.max(0, Math.min(10, Math.round(5 + 4 * Math.sin(t * 2.7) + 2 * fbm1(t * 3))))
@@ -115,6 +108,12 @@ export class HUD {
     else if (t >= 60 && t < 72) lb = (1 - smooth((t - 60) / 12)) * 0.055
     this.letterTop.style.height = `${lb * 100}vh`
     this.letterBottom.style.height = `${lb * 100}vh`
+  }
+
+  /** Playback state + audio indicator for the top-right telemetry. */
+  setAudio(active: boolean, muted: boolean, volume: number): void {
+    this.els['hud-audio'].textContent = !active ? 'LOCKED' : muted ? 'MUTED' : 'ACTIVE'
+    this.els['hud-vol'].textContent = `${Math.round(volume * 100)}%`
   }
 
   private announce(text: string | null, blink: boolean): void {
