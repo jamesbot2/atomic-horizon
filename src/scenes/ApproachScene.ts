@@ -40,23 +40,31 @@ export class ApproachScene {
     this.group.add(this.platform, this.payload, this.streaks.points)
   }
 
+  /** Applies the procedural panel normal map to the aircraft materials. */
+  applyPanelTexture(tex: THREE.Texture | null): void {
+    if (!tex) return
+    this.platform.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
+        const n = o.material.name
+        if (n === 'Paint' || n === 'Panels' || n === 'DarkTrim') {
+          const mm = o.material
+          mm.bumpMap = tex
+          mm.bumpScale = n === 'Panels' ? 0.8 : 0.5
+        }
+      }
+    })
+  }
+
   /** GLB hero model with a primitive fallback (also used when loading fails). */
   private setupPlatform(textures: GeneratedTextures, model: THREE.Object3D | null): THREE.Group {
     const g = new THREE.Group()
     if (model) {
-      // GLB nose points +Y; cinematic forward is -Z, wings stay horizontal
-      const m = model.clone(true)
-      m.rotation.x = -Math.PI / 2
-      m.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.castShadow = true
-          o.receiveShadow = true
-        }
-      })
+      const m = normalizeAircraft(model.clone(true))
       g.add(m)
       this.modelLights = collectNamedLights(m)
       this.navLights = []
       this.navMats = []
+      void textures
       return g
     }
     return this.buildPlatformFallback(textures)
@@ -342,4 +350,123 @@ function collectNamedLights(root: THREE.Object3D): Array<{ mat: THREE.MeshStanda
     }
   })
   return out
+}
+
+
+/**
+ * Normalizes a loaded aircraft GLB into the cinematic convention:
+ * forward = -Z, wings along X, wingspan ~10.5 world units, centred.
+ * The nose direction is found from the fuselage taper (the end with the
+ * smaller average cross-section is the nose).
+ */
+function normalizeAircraft(root: THREE.Object3D): THREE.Group {
+  const g = new THREE.Group()
+  g.add(root)
+  g.updateMatrixWorld(true)
+
+  const bb = new THREE.Box3().setFromObject(root)
+  const center = bb.getCenter(new THREE.Vector3())
+
+  // centre on the long axis origin
+  root.position.sub(center)
+  root.updateMatrixWorld(true)
+  const bb2 = new THREE.Box3().setFromObject(root)
+  const size2 = bb2.getSize(new THREE.Vector3())
+
+  // find the fuselage (longest) axis
+  const axes = [
+    { axis: 'x' as const, size: size2.x },
+    { axis: 'y' as const, size: size2.y },
+    { axis: 'z' as const, size: size2.z },
+  ].sort((a, b) => b.size - a.size)
+  const longAxis = axes[0].axis
+
+  // rotate so the long axis maps to Z
+  if (longAxis === 'x') root.rotation.y = Math.PI / 2
+  else if (longAxis === 'y') root.rotation.x = Math.PI / 2
+  root.updateMatrixWorld(true)
+
+  // nose direction from the taper profile (forward = -Z)
+  const noseSign = findNoseSign(root)
+  if (noseSign > 0) root.rotation.y += Math.PI
+  root.updateMatrixWorld(true)
+
+  // scale so the wingspan (X extent) is ~10.5
+  const bb3 = new THREE.Box3().setFromObject(root)
+  const span = bb3.getSize(new THREE.Vector3()).x
+  if (span > 0.01) {
+    const s = 10.5 / span
+    root.scale.multiplyScalar(s)
+  }
+
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.castShadow = true
+      o.receiveShadow = true
+    }
+  })
+
+  // fictional nav lights at the wingtips
+  const bb4 = new THREE.Box3().setFromObject(root)
+  const halfSpan = bb4.getSize(new THREE.Vector3()).x / 2
+  const midY = bb4.getCenter(new THREE.Vector3()).y
+  const midZ = bb4.getCenter(new THREE.Vector3()).z
+  const red = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 10, 8),
+    new THREE.MeshStandardMaterial({ name: 'NavRed', color: 0x200000, emissive: 0xff3020, emissiveIntensity: 2.6 }),
+  )
+  red.position.set(-halfSpan, midY, midZ)
+  const green = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 10, 8),
+    new THREE.MeshStandardMaterial({ name: 'NavGreen', color: 0x002000, emissive: 0x20ff40, emissiveIntensity: 2.6 }),
+  )
+  green.position.set(halfSpan, midY, midZ)
+  g.add(red, green)
+
+  return g
+}
+
+/** +1 if the positive-Z end is the nose (smaller average cross-section). */
+function findNoseSign(root: THREE.Object3D): number {
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert()
+  let zMin = Infinity
+  let zMax = -Infinity
+  const samples: Array<{ z: number; r: number }> = []
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return
+    const pos = o.geometry.attributes.position
+    if (!pos) return
+    const v = new THREE.Vector3()
+    const local = new THREE.Vector3()
+    const step = Math.max(1, Math.floor(pos.count / 4000))
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i)
+      local.copy(v).applyMatrix4(o.matrixWorld).applyMatrix4(inv)
+      // after normalization the fuselage runs along Z
+      const z = local.z
+      if (z < zMin) zMin = z
+      if (z > zMax) zMax = z
+      samples.push({ z, r: Math.hypot(local.x, local.y) })
+    }
+  })
+  const zLen = zMax - zMin
+  if (zLen < 0.01) return 1
+  // average cross-section radius in the outer 12% bands
+  let front = 0
+  let back = 0
+  let nf = 0
+  let nb = 0
+  for (const s of samples) {
+    const u = (s.z - zMin) / zLen
+    if (u > 0.88) {
+      front += s.r
+      nf++
+    } else if (u < 0.12) {
+      back += s.r
+      nb++
+    }
+  }
+  if (nf === 0 || nb === 0) return 1
+  // nose end has the smaller mean radius
+  return front / nf <= back / nb ? 1 : -1
 }

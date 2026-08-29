@@ -1,4 +1,5 @@
 import './styles/main.css'
+import * as THREE from 'three'
 import { SceneManager, type LoadedAssets } from './core/SceneManager'
 import { AssetManager } from './core/AssetManager'
 import { HUD } from './ui/HUD'
@@ -69,6 +70,13 @@ async function loadAll(): Promise<LoadedAssets> {
     console.error('window texture load failed', e)
   }
 
+  let panelTexture = null
+  try {
+    panelTexture = await assets.loadPanelTexture()
+  } catch (e) {
+    console.error('panel texture load failed', e)
+  }
+
   bootLine('AUDIO', 100)
   return {
     aircraftModel: models?.aircraft ?? null,
@@ -77,6 +85,7 @@ async function loadAll(): Promise<LoadedAssets> {
     terrain,
     windowAlbedo: windows?.albedo ?? null,
     windowEmissive: windows?.emissive ?? null,
+    panelTexture,
   }
 }
 
@@ -107,7 +116,7 @@ function unlockAudio(): void {
 
 void loadAll().then((loaded) => {
   sceneManager = new SceneManager(container, loaded)
-  wireApp(sceneManager)
+  wireApp(sceneManager, loaded.panelTexture)
   bootLine('SYSTEM', 100)
   bootEnterEl.classList.remove('hidden')
   bootEnterEl.addEventListener(
@@ -123,8 +132,9 @@ void loadAll().then((loaded) => {
   )
 })
 
-function wireApp(sceneManager: SceneManager): void {
+function wireApp(sceneManager: SceneManager, panelTexture: THREE.Texture | null): void {
   hud = new HUD(sceneManager.timeline)
+  sceneManager.setPanelTexture(panelTexture)
   const timelineUI = new TimelineUI(
     sceneManager.timeline,
     (t) => {
