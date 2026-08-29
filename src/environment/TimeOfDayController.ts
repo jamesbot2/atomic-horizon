@@ -26,6 +26,11 @@ export class TimeOfDayController {
   sunsetFactor = 0
   dayPhase = 'NIGHT'
 
+  /** Environment exposure: daylight is LOWER (camera stops down), night HIGHER. */
+  envExposure = 0.9
+  /** FogExp2 density matching this time of day (subtle atmospheric perspective). */
+  fogDensity = 0.0025
+
   readonly skyZenith = new THREE.Color()
   readonly skyHorizon = new THREE.Color()
   readonly sunColor = new THREE.Color()
@@ -116,6 +121,41 @@ export class TimeOfDayController {
 
     this.computeColors(sunAlt)
     this.computePhase(sunAlt)
+    this.computeExposureFog()
+  }
+
+  /**
+   * Camera-style exposure: bright daylight -> stopped down, dark night ->
+   * opened up. Keyframed across the day.
+   */
+  private computeExposureFog(): void {
+    const t = this.minutes / 60
+    const KEYS: Array<[number, number, number]> = [
+      // hour, exposure, fog density
+      [0, 0.92, 0.0022],
+      [5.5, 0.8, 0.0026],
+      [6.5, 0.7, 0.003],
+      [9, 0.58, 0.0042],
+      [12, 0.5, 0.0048],
+      [15, 0.55, 0.0045],
+      [17.5, 0.62, 0.0042],
+      [18.5, 0.72, 0.0036],
+      [19.5, 0.8, 0.003],
+      [22, 0.9, 0.0024],
+    ]
+    for (let i = 0; i < KEYS.length - 1; i++) {
+      const [t0, e0, f0] = KEYS[i]
+      const [t1, e1, f1] = KEYS[i + 1]
+      if (t >= t0 && t <= t1) {
+        const u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)))
+        const s = u * u * (3 - 2 * u)
+        this.envExposure = e0 + (e1 - e0) * s
+        this.fogDensity = f0 + (f1 - f0) * s
+        return
+      }
+    }
+    this.envExposure = 0.9
+    this.fogDensity = 0.0022
   }
 
   private computeColors(sunAlt: number): void {
@@ -129,11 +169,11 @@ export class TimeOfDayController {
       .lerp(new THREE.Color(0x7fb4e0), day * 0.9)
       .lerp(new THREE.Color(0x3a2a55), warm * 0.55)
 
-    // horizon: near-black -> pale -> strong warm band at twilight
+    // horizon: never pure white — soft atmospheric blue, warm band only at twilight
     this.skyHorizon
       .set(0x030608)
-      .lerp(new THREE.Color(0xbcd6e8), day * 0.85)
-      .lerp(new THREE.Color(0xff8a3c), warm * 0.95)
+      .lerp(new THREE.Color(0x8fb4cc), day * 0.62)
+      .lerp(new THREE.Color(0xff8a3c), warm * 0.9)
 
     // sun disc / directional light
     this.sunColor
@@ -141,7 +181,7 @@ export class TimeOfDayController {
       .lerp(new THREE.Color(0xffd9a0), warm * 0.65)
       .lerp(new THREE.Color(0xff7a2a), Math.max(0, this.sunsetFactor * 0.8 - 0.1) * 1.2)
 
-    this.sunIntensity = Math.max(0, sunAlt) * (1.1 + warm * 0.3) * 2.6
+    this.sunIntensity = Math.max(0, sunAlt) * (1.15 + warm * 0.25) * 1.45
 
     // ambient: skylight for shadows + hemisphere
     this.ambientColor
@@ -152,12 +192,14 @@ export class TimeOfDayController {
     void night
   }
 
-  private computePhase(sunAlt: number): void {
-    const t = this.minutes / 60
-    if (sunAlt > 0.25) this.dayPhase = 'DAY'
-    else if (sunAlt > -0.03) this.dayPhase = 'SUNRISE/SUNSET'
-    else if (this.nightFactor > 0.55 && (t < 4.5 || t > 20.5)) this.dayPhase = 'DEEP NIGHT'
-    else if (sunAlt > -0.16) this.dayPhase = 'TWILIGHT'
+  /** Phase strictly from solar elevation (deg). */
+  private computePhase(elevRad: number): void {
+    const deg = (elevRad * 180) / Math.PI
+    if (deg > 15) this.dayPhase = 'DAY'
+    else if (deg > 6) this.dayPhase = 'GOLDEN HOUR'
+    else if (deg > 0) this.dayPhase = 'SUNRISE / SUNSET'
+    else if (deg > -6) this.dayPhase = 'CIVIL TWILIGHT'
+    else if (deg > -12) this.dayPhase = 'TWILIGHT'
     else this.dayPhase = 'NIGHT'
   }
 }

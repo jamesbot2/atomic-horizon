@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { Pass } from 'three/examples/jsm/postprocessing/Pass.js'
+import { BloomPass } from './BloomPass'
 
 /**
  * Film grain + chromatic aberration + vignette, combined in one pass.
@@ -57,13 +58,69 @@ const FILM_SHADER = {
   `,
 }
 
+/** Adapter that wires the custom BloomPass into the EffectComposer chain. */
+class BloomAdapterPass extends Pass {
+  constructor(
+    private bloom: BloomPass,
+    private copyMat: THREE.ShaderMaterial,
+    private quad: THREE.Mesh,
+    private quadScene: THREE.Scene,
+    private quadCam: THREE.OrthographicCamera,
+  ) {
+    super()
+    this.needsSwap = false
+  }
+
+  setSize(w: number, h: number): void {
+    this.bloom.setSize(w, h)
+  }
+
+  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget | null, readBuffer: THREE.WebGLRenderTarget): void {
+    if (!this.bloom.enabled) {
+      // disabled -> straight copy so the chain stays intact
+      this.copyMat.uniforms.tDiffuse.value = readBuffer.texture
+      this.quad.material = this.copyMat
+      renderer.setRenderTarget(writeBuffer)
+      renderer.render(this.quadScene, this.quadCam)
+      return
+    }
+    const w = Math.max(1, readBuffer.width)
+    const h = Math.max(1, readBuffer.height)
+    const px = this.bloom.radius / w
+    const py = this.bloom.radius / h
+
+    // 1. bright pass
+    this.bloom.brightMat.uniforms.tInput.value = readBuffer.texture
+    this.bloom.brightMat.uniforms.uThreshold.value = this.bloom.threshold
+    this.quad.material = this.bloom.brightMat
+    renderer.setRenderTarget(this.bloom.brightTarget)
+    renderer.render(this.quadScene, this.quadCam)
+
+    // 2. horizontal blur
+    this.bloom.blurMat.uniforms.tInput.value = this.bloom.brightTarget.texture
+    this.bloom.blurMat.uniforms.uDir.value.set(px, 0)
+    this.quad.material = this.bloom.blurMat
+    renderer.setRenderTarget(this.bloom.blurTarget)
+    renderer.render(this.quadScene, this.quadCam)
+
+    // 3. vertical blur + additive composite over the scene
+    this.bloom.compositeMat.uniforms.tScene.value = readBuffer.texture
+    this.bloom.compositeMat.uniforms.tBloom.value = this.bloom.blurTarget.texture
+    this.bloom.compositeMat.uniforms.uStrength.value = this.bloom.strength
+    this.bloom.compositeMat.uniforms.uDir.value.set(0, py)
+    this.quad.material = this.bloom.compositeMat
+    renderer.setRenderTarget(writeBuffer)
+    renderer.render(this.quadScene, this.quadCam)
+  }
+}
+
 export class Renderer {
   readonly renderer: THREE.WebGLRenderer
   readonly domElement: HTMLCanvasElement
 
   private composer: EffectComposer
   private renderPass: RenderPass
-  private bloom: UnrealBloomPass
+  private bloom: BloomPass
   private film: ShaderPass
   private container: HTMLElement
   private resizeObserver: ResizeObserver
@@ -75,6 +132,8 @@ export class Renderer {
   constructor(container: HTMLElement) {
     this.container = container
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.setClearColor(0x020304, 1)
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -86,8 +145,20 @@ export class Renderer {
     this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera())
     this.composer.addPass(this.renderPass)
 
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.9, 0.55, 0.18)
-    this.composer.addPass(this.bloom)
+    // custom bloom (r185 UnrealBloomPass was washing out daylight scenes)
+    this.bloom = new BloomPass()
+    this.bloom.strength = 0.9
+    this.bloom.radius = 1.6
+    this.bloom.threshold = 0.18
+    this.composer.addPass(
+      new BloomAdapterPass(
+        this.bloom,
+        this.makeCopyMat(),
+        new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial()),
+        this.makeQuadScene(),
+        new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+      ),
+    )
 
     this.film = new ShaderPass(FILM_SHADER)
     this.composer.addPass(this.film)
@@ -96,6 +167,31 @@ export class Renderer {
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(container)
     this.resize()
+  }
+
+  private makeCopyMat(): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse;
+        varying vec2 vUv;
+        void main() { gl_FragColor = texture2D(tDiffuse, vUv); }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    })
+  }
+
+  private makeQuadScene(): THREE.Scene {
+    const s = new THREE.Scene()
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial())
+    q.frustumCulled = false
+    s.add(q)
+    return s
   }
 
   setBloom(strength: number, threshold = 0.18): void {
@@ -135,10 +231,12 @@ export class Renderer {
     this.renderer.setSize(w, h, false)
     this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.composer.setSize(w, h)
+    this.bloom.setSize(w, h)
   }
 
   dispose(): void {
     this.resizeObserver.disconnect()
+    this.bloom.dispose()
     this.composer.dispose()
     this.renderer.dispose()
     this.domElement.remove()

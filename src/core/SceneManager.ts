@@ -9,7 +9,6 @@ import {
   dustLevel,
   exposureCurve,
   fogColorMix,
-  fogDensity,
   glowLevel,
   smooth,
   C,
@@ -31,6 +30,7 @@ export interface LoadedAssets {
   terrain: TerrainTextures | null
   windowAlbedo: THREE.Texture | null
   windowEmissive: THREE.Texture | null
+  panelTexture: THREE.Texture | null
 }
 
 export interface HudSnapshot {
@@ -122,7 +122,6 @@ export class SceneManager {
       this.lighting.sunLight.target,
       this.lighting.hemi,
       this.ground.mesh,
-      this.ground.pad,
       this.city.group,
       this.atmosphere.group,
       this.approach.group,
@@ -135,6 +134,11 @@ export class SceneManager {
 
     this.cameraCtrl.reset(0, { payload: this.approach.payloadPos })
     // NOTE: the render loop is started explicitly via start().
+  }
+
+  /** Applies the aircraft panel normal texture once it finishes loading. */
+  setPanelTexture(tex: THREE.Texture | null): void {
+    this.approach.applyPanelTexture(tex)
   }
 
   seekTo(t: number): void {
@@ -200,7 +204,7 @@ export class SceneManager {
       .lerp(WARM_FOG, fogMix)
     const fog = this.scene.fog as THREE.FogExp2
     fog.color.copy(this.fogColor)
-    fog.density = fogDensity(tt) * (0.75 + this.tod.nightFactor * 0.35)
+    fog.density = this.tod.fogDensity + dust * 0.012
 
     this.sky.update(this.tod, glow)
     this.lighting.update(this.tod, this.sky, glow)
@@ -208,20 +212,20 @@ export class SceneManager {
     this.ground.update(tt, this.fogColor, dust, this.tod, this.sky.getSunDirection())
     this.city.update(tt, this.fogColor, dust, this.tod)
 
-    // ---- postprocessing: exposure = time-of-day base x detonation curve ----
-    // before the flash the scene follows the time of day; afterwards the
-    // detonation itself becomes the dominant light and exposure recovers
+    // ---- postprocessing: environment exposure (camera-style: day stops
+    // down, night opens up) x detonation response (flash dominates then
+    // recovers) ----
     const detLight = smooth((tt - 27) / 6)
-    const todBase = 0.5 + this.tod.daylightFactor * 0.5 + (this.tod.sunriseFactor + this.tod.sunsetFactor) * 0.18
-    const exposureBase = THREE.MathUtils.lerp(todBase, 1.0, detLight)
-    // bloom threshold rises with daylight: a bright sky (lum ~0.9) must not
-    // bloom; only the white-hot fireball core (~1.0+) stays above it
-    const bloomThr = 0.18 + this.tod.daylightFactor * 0.85 + (this.tod.sunriseFactor + this.tod.sunsetFactor) * 0.12
+    const detBase = THREE.MathUtils.lerp(1.0, 1.08, detLight)
+    const exposureBase = this.tod.envExposure * detBase
+    // bloom threshold in linear space: the daylight sky must never bloom;
+    // only the fireball core, sun disc and emissive surfaces pass at day
+    const bloomThr = 0.16 + this.tod.daylightFactor * 1.9 + (this.tod.sunriseFactor + this.tod.sunsetFactor) * 0.25
     this.renderer.setBloom(
-      bloomCurve(tt) * (0.8 + this.tod.nightFactor * 0.35) * (1 - this.tod.daylightFactor * 0.32),
+      bloomCurve(tt) * (0.65 + this.tod.nightFactor * 0.3) * (1 - this.tod.daylightFactor * 0.4),
       bloomThr,
     )
-    this.renderer.setExposure(Math.max(0.42, exposureBase * exposureCurve(tt)))
+    this.renderer.setExposure(Math.max(0.4, exposureBase * exposureCurve(tt)))
 
     // orbit controls active only in the final scene
     const finalActive = tt >= C.FINAL

@@ -59,7 +59,7 @@ export class Atmosphere {
     for (const m of this.hazeMats) {
       // base haze from sky horizon color, warmed by dust/glow
       m.color.copy(tod.skyHorizon).lerp(WARM_HAZE, glow * 0.55 + dust * 0.4)
-      m.opacity = 0.28 + dust * 0.3 + glow * 0.06 + tod.sunriseFactor * 0.08 + tod.sunsetFactor * 0.1
+      m.opacity = 0.05 + dust * 0.16 + glow * 0.05 + tod.sunriseFactor * 0.04 + tod.sunsetFactor * 0.06
     }
 
     // ash drifts down after t=32

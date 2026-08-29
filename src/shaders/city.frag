@@ -19,8 +19,11 @@ void main() {
   vec3 col = base + vec3(1.0, 0.45, 0.12) * glow;
 
   float distF = distance(vWorld.xz, cameraPosition.xz);
-  float fog = 1.0 - exp(-distF * (uFogDensity + uDust * 0.013) * distF * 0.55);
-  col = mix(col, uFogColor, clamp(fog, 0.0, 1.0));
+  // proper FogExp2 form: 1 - exp(-(density * dist)^2)
+  float dens = uFogDensity + uDust * 0.02;
+  float fogFactor = 1.0 - exp(-(dens * distF) * (dens * distF));
+  fogFactor = clamp(fogFactor, 0.0, 1.0);
+  col = mix(col, uFogColor, fogFactor);
 
   gl_FragColor = vec4(col, 1.0);
 }

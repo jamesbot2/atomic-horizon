@@ -25,8 +25,8 @@ const VERT = /* glsl */ `
 
 const FRAG = /* glsl */ `
   uniform sampler2D uAlbedo;
+  uniform sampler2D uAsphalt;
   uniform sampler2D uNormalMap;
-  uniform sampler2D uRoughness;
   uniform float uUseMaps;
 
   uniform vec3 uSunDir;
@@ -48,9 +48,13 @@ const FRAG = /* glsl */ `
     vec3 baseCol = vec3(0.016, 0.019, 0.02);
 
     if (uUseMaps > 0.5) {
-      vec3 albedo = texture2D(uAlbedo, vUv).rgb;
-      albedo *= 0.16; // keep the terrain dark and cinematic
-      baseCol = albedo;
+      // asphalt pad blended by world-position mask (no separate mesh,
+      // no z-fighting with the displaced terrain)
+      vec3 terrainAlbedo = texture2D(uAlbedo, vUv).rgb * 0.16;
+      vec3 asphaltAlbedo = texture2D(uAsphalt, vUv * 0.5).rgb * 0.15;
+      float padD = distance(vWorld.xz, uGlowPos.xz);
+      float padMask = 1.0 - smoothstep(18.0, 30.0, padD);
+      baseCol = mix(terrainAlbedo, asphaltAlbedo, padMask);
     }
 
     // normal from map (flat plane -> tangent space approximates world)
@@ -60,10 +64,10 @@ const FRAG = /* glsl */ `
       N = normalize(vec3(n.x, n.z, n.y));
     }
 
-    // sun diffuse + hemisphere ambient
+    // sun diffuse + hemisphere ambient (rebalanced: sky ambient, not blowout)
     float ndl = max(dot(N, normalize(uSunDir)), 0.0);
     vec3 lit = baseCol * (uAmbientColor * uAmbientIntensity * 2.4);
-    lit += baseCol * uSunColor * uSunIntensity * ndl * 0.5;
+    lit += baseCol * uSunColor * uSunIntensity * ndl * 0.55;
 
     // fictional detonation glow + scorch
     float d = distance(vWorld.xz, uGlowPos.xz);
@@ -77,25 +81,24 @@ const FRAG = /* glsl */ `
     float line0 = 1.0 - min(min(g0.x, g0.y), 1.0);
     col += vec3(0.0, 0.05, 0.032) * line0 * 0.03 * (1.0 - glow);
 
+    // proper FogExp2: 1 - exp(-(density * dist)^2)
     float distF = distance(vWorld.xz, cameraPosition.xz);
-    float fog = 1.0 - exp(-distF * (0.008 + uDust * 0.016) * distF * 0.5);
-    col = mix(col, uFogColor, clamp(fog, 0.0, 1.0));
+    float dens = uAmbientIntensity * 0.35 + 0.0028 + uDust * 0.02;
+    float fogFactor = 1.0 - exp(-(dens * distF) * (dens * distF));
+    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
     gl_FragColor = vec4(col, 1.0);
   }
 `
 
 /**
- * Terrain: displaced plane with PBR maps (ambientCG CC0) + a smaller
- * asphalt pad under ground zero. Sun lighting, explosion glow/scorch and
- * fog are computed in the shader so both TOD and detonation influence
- * the ground in one pass.
+ * Terrain: displaced plane with PBR maps (ambientCG CC0). The asphalt pad
+ * under ground zero is blended in the shader by world position — no
+ * separate intersecting plane, no floating black fragments.
  */
 export class Ground {
   readonly mesh: THREE.Mesh
-  readonly pad: THREE.Mesh
   private material: THREE.ShaderMaterial
-  private padMaterial: THREE.ShaderMaterial
 
   constructor(textures: TerrainTextures | null) {
     const geo = new THREE.PlaneGeometry(600, 600, 110, 110)
@@ -109,29 +112,13 @@ export class Ground {
     }
     geo.computeVertexNormals()
 
-    this.material = this.makeMaterial(textures, 60)
-    this.mesh = new THREE.Mesh(geo, this.material)
-    this.mesh.frustumCulled = false
-    this.mesh.receiveShadow = true
-
-    // asphalt pad under ground zero
-    const padGeo = new THREE.PlaneGeometry(46, 46, 1, 1)
-    padGeo.rotateX(-Math.PI / 2)
-    this.padMaterial = this.makeMaterial(textures, 26, true)
-    this.pad = new THREE.Mesh(padGeo, this.padMaterial)
-    this.pad.position.y = 0.04
-    this.pad.frustumCulled = false
-    this.pad.receiveShadow = true
-  }
-
-  private makeMaterial(textures: TerrainTextures | null, repeat: number, asphalt = false): THREE.ShaderMaterial {
-    const m = new THREE.ShaderMaterial({
+    this.material = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
       uniforms: {
-        uAlbedo: { value: textures ? (asphalt ? textures.asphalt : textures.albedo) : null },
-        uNormalMap: { value: textures && !asphalt ? textures.normal : null },
-        uRoughness: { value: textures && !asphalt ? textures.roughness : null },
+        uAlbedo: { value: textures ? textures.albedo : null },
+        uAsphalt: { value: textures ? textures.asphalt : null },
+        uNormalMap: { value: textures ? textures.normal : null },
         uUseMaps: { value: textures ? 1 : 0 },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uSunColor: { value: new THREE.Color(0xffffff) },
@@ -145,15 +132,9 @@ export class Ground {
         uDust: { value: 0 },
       },
     })
-    if (textures) {
-      const t = asphalt ? textures.asphalt : textures.albedo
-      t.repeat.set(repeat, repeat)
-      if (!asphalt) {
-        textures.normal.repeat.set(repeat, repeat)
-        textures.roughness.repeat.set(repeat, repeat)
-      }
-    }
-    return m
+    this.mesh = new THREE.Mesh(geo, this.material)
+    this.mesh.frustumCulled = false
+    this.mesh.receiveShadow = true
   }
 
   update(
@@ -163,24 +144,20 @@ export class Ground {
     tod: TimeOfDayController,
     sunDir: THREE.Vector3,
   ): void {
-    for (const m of [this.material, this.padMaterial]) {
-      const u = m.uniforms
-      u.uGlow.value = glowLevel(t)
-      u.uScorch.value = clamp01(glowLevel(t) * 0.9)
-      u.uFogColor.value.copy(fogColor)
-      u.uDust.value = dust
-      u.uSunDir.value.copy(sunDir)
-      u.uSunColor.value.copy(tod.sunColor)
-      u.uSunIntensity.value = tod.sunIntensity
-      u.uAmbientColor.value.copy(tod.skyHorizon).lerp(tod.skyZenith, 0.4)
-      u.uAmbientIntensity.value = 0.06 + tod.daylightFactor * 0.12 + (tod.sunriseFactor + tod.sunsetFactor) * 0.05
-    }
+    const u = this.material.uniforms
+    u.uGlow.value = glowLevel(t)
+    u.uScorch.value = clamp01(glowLevel(t) * 0.9)
+    u.uFogColor.value.copy(fogColor)
+    u.uDust.value = dust
+    u.uSunDir.value.copy(sunDir)
+    u.uSunColor.value.copy(tod.sunColor)
+    u.uSunIntensity.value = tod.sunIntensity
+    u.uAmbientColor.value.copy(tod.skyHorizon).lerp(tod.skyZenith, 0.4)
+    u.uAmbientIntensity.value = 0.05 + tod.daylightFactor * 0.09 + (tod.sunriseFactor + tod.sunsetFactor) * 0.05 + tod.nightFactor * 0.02
   }
 
   dispose(): void {
     this.mesh.geometry.dispose()
-    this.pad.geometry.dispose()
     this.material.dispose()
-    this.padMaterial.dispose()
   }
 }

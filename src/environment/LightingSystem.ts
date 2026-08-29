@@ -55,9 +55,10 @@ export class LightingSystem {
     this.sunLight.intensity = tod.sunIntensity * (1 - detonationGlow * 0.45)
     this.sunLight.castShadow = tod.sunElevation > 0.05 && detonationGlow < 0.6
 
-    this.hemi.color.copy(tod.skyZenith).lerp(new THREE.Color(0xffffff), 0.2)
-    this.hemi.groundColor.copy(tod.ambientColor).multiplyScalar(0.5)
-    this.hemi.intensity = 0.12 + tod.daylightFactor * 0.55 + tod.sunriseFactor * 0.15 + tod.sunsetFactor * 0.2
+    this.hemi.color.copy(tod.skyZenith).lerp(new THREE.Color(0xffffff), 0.15)
+    this.hemi.groundColor.copy(tod.ambientColor).multiplyScalar(0.6)
+    // subtle sky bounce: day ~0.30, twilight warm, night minimal
+    this.hemi.intensity = 0.08 + tod.daylightFactor * 0.22 + (tod.sunriseFactor + tod.sunsetFactor) * 0.1 + tod.nightFactor * 0.03
   }
 
   dispose(): void {

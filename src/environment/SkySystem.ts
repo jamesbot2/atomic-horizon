@@ -25,11 +25,12 @@ export class SkySystem {
   constructor(textures: GeneratedTextures) {
     this.sky = new Sky()
     this.sky.scale.setScalar(5000)
+    this.sky.renderOrder = -10 // paint first, never over opaque scene content
     this.group.add(this.sky)
     const u = this.sky.material.uniforms
-    u.turbidity.value = 6
-    u.rayleigh.value = 1.6
-    u.mieCoefficient.value = 0.005
+    u.turbidity.value = 7
+    u.rayleigh.value = 1.15
+    u.mieCoefficient.value = 0.002
     u.mieDirectionalG.value = 0.8
 
     // star dome
