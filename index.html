@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#020304" />
+    <meta
+      name="description"
+      content="DETONATION TERMINAL — fictional cinematic 3D detonation visualization. A retro military-scientific terminal simulation. Not a weapon model."
+    />
+    <title>DETONATION TERMINAL // CINEMATIC SIMULATION</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23020304'/%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%23ffb44d' stroke-width='1'/%3E%3Ccircle cx='8' cy='8' r='2' fill='%23ffb44d'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="viewport" aria-label="3D simulation viewport"></div>
+
+      <!-- cinema overlays (always visible, not part of the HUD) -->
+      <div id="flash-overlay" aria-hidden="true"></div>
+      <div id="dark-overlay" aria-hidden="true"></div>
+      <div class="letterbox letterbox-top" aria-hidden="true"></div>
+      <div class="letterbox letterbox-bottom" aria-hidden="true"></div>
+
+      <!-- terminal HUD -->
+      <div id="hud">
+        <div class="hud-tl">
+          <div class="hud-block">
+            <div class="hud-title">geometry: atmospheric detonation</div>
+            <div>curvature stable</div>
+            <div>field evolving</div>
+            <div>altitude <span id="alt-line">████████░░</span></div>
+          </div>
+          <div class="hud-block">
+            <div class="hud-title">&gt; EVENT CORE</div>
+            <div>interlock released</div>
+            <div>core convergence <span id="conv-bar">████████░░</span></div>
+            <div>atmospheric distortion <span id="dist-val">0.00</span></div>
+          </div>
+          <div class="hud-block">
+            <div class="hud-title">countdown <span id="countdown">---</span></div>
+          </div>
+          <div id="feed" class="feed" aria-live="polite"></div>
+        </div>
+
+        <div class="hud-tr">
+          <div class="hud-line"><span>SCENE</span><b id="hud-scene">BOOT</b></div>
+          <div class="hud-line"><span>T</span><b id="hud-t">0.00</b></div>
+          <div class="hud-line"><span>FPS</span><b id="hud-fps">--</b></div>
+          <div class="hud-line"><span>PTS</span><b id="hud-pts">0</b></div>
+          <div class="hud-line"><span>RES</span><b id="hud-res">--x--</b></div>
+        </div>
+
+        <div id="announce" aria-hidden="true"></div>
+
+        <div class="hud-bottom">
+          <span>1-7 SCENE</span><span>SPACE PAUSE</span><span>R RESET</span><span>F FULLSCREEN</span
+          ><span>H HUD</span><span>M MUTE</span>
+          <b id="hud-status" class="st-run">RUNNING</b>
+        </div>
+      </div>
+
+      <!-- CRT layers -->
+      <div class="scanlines" aria-hidden="true"></div>
+      <div class="noise" aria-hidden="true"></div>
+      <div class="vignette" aria-hidden="true"></div>
+      <div class="flicker" aria-hidden="true"></div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

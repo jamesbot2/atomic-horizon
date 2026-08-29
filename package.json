@@ -1,0 +1,23 @@
+{
+  "name": "detonation-terminal",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "DETONATION TERMINAL — a fictional cinematic 3D nuclear-detonation visualization with a retro military-scientific terminal interface. Pure visual simulation, not a weapon model.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.185.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,343 @@
+/* ================================================================
+   DETONATION TERMINAL
+   retro military-scientific CRT interface
+   ================================================================ */
+
+:root {
+  --bg: #020304;
+  --green: #3dff8f;
+  --green-dim: #2fae6b;
+  --cyan: #4de0ff;
+  --amber: #ffb44d;
+  --text: #c9f5e2;
+  --text-dim: #6fb394;
+  --text-faint: #3c7a5e;
+  --warn: #ff7a5c;
+  --hud-bg: rgba(2, 6, 8, 0.42);
+  --border: rgba(61, 255, 143, 0.14);
+  --mono: "JetBrains Mono", "Fira Code", "IBM Plex Mono", "Cascadia Mono",
+    "SFMono-Regular", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+/* ---------------- 3D viewport ---------------- */
+
+#viewport {
+  position: absolute;
+  inset: 0;
+}
+
+#viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------------- cinematic overlays ---------------- */
+
+#flash-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 64%, #ffffff 0%, #fff3d8 22%, #ffcf9a 42%, transparent 74%);
+}
+
+#dark-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 13;
+  pointer-events: none;
+  opacity: 0;
+  background: #000;
+}
+
+.letterbox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #000;
+  z-index: 15;
+  pointer-events: none;
+  transition: height 0.7s ease;
+}
+
+.letterbox-top {
+  top: 0;
+}
+
+.letterbox-bottom {
+  bottom: 0;
+}
+
+/* ---------------- HUD ---------------- */
+
+#hud {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 5px rgba(0, 0, 0, 0.9);
+}
+
+body.hud-hidden #hud {
+  display: none;
+}
+
+.hud-tl {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  max-width: 320px;
+}
+
+.hud-block {
+  margin-bottom: 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+  background: linear-gradient(90deg, var(--hud-bg), transparent);
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.hud-title {
+  color: var(--cyan);
+  letter-spacing: 0.1em;
+}
+
+#conv-bar,
+#alt-line {
+  color: var(--green);
+}
+
+#dist-val {
+  color: var(--text);
+}
+
+#countdown {
+  color: var(--amber);
+}
+
+#countdown.blink {
+  animation: blink 0.5s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+.feed {
+  margin-top: 12px;
+  max-height: 132px;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--text-faint);
+  line-height: 1.55;
+}
+
+.feed .feed-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+
+.feed .feed-line:first-child {
+  color: var(--green);
+  opacity: 1;
+}
+
+.hud-tr {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1.75;
+}
+
+.hud-line span {
+  color: var(--text-faint);
+  margin-right: 10px;
+  letter-spacing: 0.14em;
+}
+
+.hud-line b {
+  color: var(--green);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#announce {
+  position: absolute;
+  top: 16%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: clamp(15px, 3vw, 30px);
+  letter-spacing: 0.42em;
+  color: var(--amber);
+  text-shadow:
+    0 0 12px rgba(255, 180, 77, 0.55),
+    0 0 4px rgba(0, 0, 0, 0.9);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+#announce.show {
+  opacity: 1;
+}
+
+#announce.blink {
+  animation: blink 0.6s steps(1) infinite;
+}
+
+.hud-bottom {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-faint);
+}
+
+#hud-status {
+  color: var(--green);
+}
+
+#hud-status.st-paused {
+  color: var(--warn);
+}
+
+/* ---------------- CRT layers ---------------- */
+
+.scanlines {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0.3;
+  mix-blend-mode: multiply;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 3px);
+}
+
+.noise {
+  position: absolute;
+  inset: -50%;
+  z-index: 31;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: noise-shift 0.45s steps(3) infinite;
+}
+
+@keyframes noise-shift {
+  0% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(-2%, 1%);
+  }
+  66% {
+    transform: translate(1%, -2%);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+.flicker {
+  position: absolute;
+  inset: 0;
+  z-index: 33;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.014);
+  animation: flicker 4.7s steps(1) infinite;
+  opacity: 0;
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 0; }
+  7% { opacity: 1; }
+  8% { opacity: 0.2; }
+  9% { opacity: 1; }
+  10% { opacity: 0; }
+  54% { opacity: 0; }
+  55% { opacity: 1; }
+  56% { opacity: 0; }
+}
+
+/* ---------------- responsive ---------------- */
+
+@media (max-width: 760px) {
+  .hud-tl {
+    max-width: 220px;
+    transform: scale(0.85);
+    transform-origin: top left;
+  }
+
+  .feed {
+    max-height: 88px;
+  }
+
+  .hud-bottom {
+    gap: 8px;
+    font-size: 9px;
+  }
+
+  #announce {
+    letter-spacing: 0.25em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .noise,
+  .flicker {
+    animation: none;
+  }
+}
