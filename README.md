@@ -14,7 +14,7 @@ a terminal controlling a mysterious atmospheric detonation simulation.
 
 ![Fireball scene](docs/screenshot-fireball.png)
 
-> **Live demo:** https://jamesbot2.github.io/detonation-terminal/
+> **Live demo:** https://jamesbot2.github.io/atomic-horizon/
 
 ---
 
@@ -150,7 +150,7 @@ builds and deploys `dist/` automatically.
 
 1. `git push origin main`
 2. GitHub Actions runs (Settings → Pages → source: *GitHub Actions*)
-3. Live at `https://USERNAME.github.io/detonation-terminal/`
+3. Live at `https://USERNAME.github.io/atomic-horizon/`
 
 Vite `base` is `'./'` (relative), so the build works from any sub-path.
 
