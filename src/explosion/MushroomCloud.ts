@@ -442,16 +442,25 @@ export class MushroomCloud {
     )
   }
 
-  update(_dt: number, t: number, viewH: number, cameraPos: THREE.Vector3): void {
+  update(_dt: number, t: number, viewH: number, cameraPos: THREE.Vector3, dayFactor: number): void {
     const dim = 1 - fadeToDark(t) * 0.82
     const glow = glowLevel(t)
+    // against a bright day sky the additive glow must recede and the
+    // dark smoke must thicken, or the cloud washes out to white
+    const glowDim = 1 - dayFactor * 0.8
+    const smokeBoost = 1 + dayFactor * 1.1
 
-    for (const layer of [this.hotCore, this.capInner, this.capMid, this.capOuter, this.capEdge, this.stemInner, this.stemOuter, this.baseSkirt]) {
-      layer.setGlobalAlpha(dim)
+    for (const layer of [this.hotCore, this.capInner, this.capMid, this.capOuter, this.capEdge, this.baseSkirt]) {
+      layer.setGlobalAlpha(dim * smokeBoost)
       layer.update(t, viewH, cameraPos)
     }
-    this.capGlow.setGlobalAlpha(dim * glow * 0.9)
+    for (const layer of [this.stemInner, this.stemOuter]) {
+      layer.setGlobalAlpha(dim * (layer === this.stemInner ? glowDim : smokeBoost))
+      layer.update(t, viewH, cameraPos)
+    }
+    this.capGlow.setGlobalAlpha(dim * glow * 0.9 * glowDim)
     this.capGlow.update(t, viewH, cameraPos)
+    this.embers.setGlobalAlpha(dim * glowDim)
 
     // macro rolling rim masses
     const R = capRadius(t)

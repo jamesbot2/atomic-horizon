@@ -10,15 +10,28 @@ import {
   exposureCurve,
   fogColorMix,
   fogDensity,
-  flashCurve,
+  glowLevel,
+  smooth,
   C,
 } from './Curves'
-import { Ground } from '../environment/Ground'
+import { TimeOfDayController } from '../environment/TimeOfDayController'
+import { SkySystem } from '../environment/SkySystem'
+import { LightingSystem } from '../environment/LightingSystem'
+import { Ground, type TerrainTextures } from '../environment/Ground'
 import { City } from '../environment/City'
 import { Atmosphere } from '../environment/Atmosphere'
 import { ApproachScene } from '../scenes/ApproachScene'
 import { DropSequence } from '../scenes/DropSequence'
 import { DetonationSequence } from '../scenes/DetonationSequence'
+
+export interface LoadedAssets {
+  aircraftModel: THREE.Object3D | null
+  payloadModel: THREE.Object3D | null
+  heroesModel: THREE.Object3D | null
+  terrain: TerrainTextures | null
+  windowAlbedo: THREE.Texture | null
+  windowEmissive: THREE.Texture | null
+}
 
 export interface HudSnapshot {
   scene: string
@@ -32,14 +45,13 @@ export interface HudSnapshot {
   duration: number
 }
 
-const COLD_FOG = new THREE.Color(0x04060a)
-const WARM_FOG = new THREE.Color(0x2a150c)
-
-/** Number keys 1-7 jump to the canonical scenes (per project spec). */
 const SCENE_TIMES = [0, C.RELEASE, C.DESCENT, C.FLASH, C.FIREBALL, C.MUSHROOM, C.FINAL]
+
+const WARM_FOG = new THREE.Color(0x2a150c)
 
 export class SceneManager {
   readonly timeline = new TimelineController()
+  readonly tod = new TimeOfDayController()
   onSnapshot: ((s: HudSnapshot) => void) | null = null
 
   /** Per-frame audio synchronization hook (t, running). */
@@ -53,6 +65,8 @@ export class SceneManager {
   private cameraCtrl: CameraController
   private orbit: OrbitControls
 
+  private sky: SkySystem
+  private lighting: LightingSystem
   private ground: Ground
   private city: City
   private atmosphere: Atmosphere
@@ -69,7 +83,7 @@ export class SceneManager {
 
   private fogColor = new THREE.Color()
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, assets: LoadedAssets) {
     this.renderer = new Renderer(container)
     this.scene.fog = new THREE.FogExp2(0x04060a, 0.008)
 
@@ -89,15 +103,26 @@ export class SceneManager {
     })
 
     const textures = generateTextures()
-    this.ground = new Ground()
-    this.city = new City()
+
+    // environment: sky + sun lighting + terrain + city + atmosphere
+    this.sky = new SkySystem(textures)
+    this.lighting = new LightingSystem(this.sky)
+    this.ground = new Ground(assets.terrain)
+    this.city = new City(assets.heroesModel, assets.windowAlbedo, assets.windowEmissive)
     this.atmosphere = new Atmosphere(textures)
-    this.approach = new ApproachScene(textures)
+
+    // cinematic sequences
+    this.approach = new ApproachScene(textures, assets.aircraftModel, assets.payloadModel)
     this.drop = new DropSequence(textures)
     this.detonation = new DetonationSequence(textures)
 
     this.scene.add(
+      this.sky.group,
+      this.lighting.sunLight,
+      this.lighting.sunLight.target,
+      this.lighting.hemi,
       this.ground.mesh,
+      this.ground.pad,
       this.city.group,
       this.atmosphere.group,
       this.approach.group,
@@ -105,11 +130,13 @@ export class SceneManager {
       this.detonation.group,
     )
 
+    this.lighting.registerShadowTargets(this.approach.group, this.city.group, this.ground.mesh)
+    this.ground.mesh.receiveShadow = true
+
     this.cameraCtrl.reset(0, { payload: this.approach.payloadPos })
     // NOTE: the render loop is started explicitly via start().
   }
 
-  /** Jump to an arbitrary timeline position (forward or backward). */
   seekTo(t: number): void {
     this.timeline.seek(t, true)
     this.handleSeek()
@@ -161,23 +188,40 @@ export class SceneManager {
 
     this.approach.update(dt, tt)
     this.drop.update(dt, tt)
-    this.detonation.update(dt, tt, this.renderer.height, this.camera.position)
+    this.detonation.update(dt, tt, this.renderer.height, this.camera.position, this.tod.daylightFactor)
 
-    // atmosphere state
+    // ---- environment (time-of-day driven) ----
     const dust = dustLevel(tt)
-    this.fogColor.copy(COLD_FOG).lerp(WARM_FOG, fogColorMix(tt))
+    const glow = glowLevel(tt)
+    const fogMix = fogColorMix(tt)
+    this.fogColor
+      .copy(this.tod.skyHorizon)
+      .multiplyScalar(0.55 + this.tod.nightFactor * 0.15)
+      .lerp(WARM_FOG, fogMix)
     const fog = this.scene.fog as THREE.FogExp2
     fog.color.copy(this.fogColor)
-    fog.density = fogDensity(tt)
-    this.atmosphere.update(dt, tt)
-    this.ground.update(tt, this.fogColor, dust)
-    this.city.update(tt, this.fogColor, dust)
+    fog.density = fogDensity(tt) * (0.75 + this.tod.nightFactor * 0.35)
 
-    // postprocessing
-    this.renderer.setBloom(bloomCurve(tt))
-    this.renderer.setExposure(exposureCurve(tt))
-    const flash = flashCurve(tt)
-    this.renderer.setFilm(0.045 + flash * 0.03, 0.0035 + flash * 0.006, 0.55)
+    this.sky.update(this.tod, glow)
+    this.lighting.update(this.tod, this.sky, glow)
+    this.atmosphere.update(dt, tt, this.tod)
+    this.ground.update(tt, this.fogColor, dust, this.tod, this.sky.getSunDirection())
+    this.city.update(tt, this.fogColor, dust, this.tod)
+
+    // ---- postprocessing: exposure = time-of-day base x detonation curve ----
+    // before the flash the scene follows the time of day; afterwards the
+    // detonation itself becomes the dominant light and exposure recovers
+    const detLight = smooth((tt - 27) / 6)
+    const todBase = 0.5 + this.tod.daylightFactor * 0.5 + (this.tod.sunriseFactor + this.tod.sunsetFactor) * 0.18
+    const exposureBase = THREE.MathUtils.lerp(todBase, 1.0, detLight)
+    // bloom threshold rises with daylight: a bright sky (lum ~0.9) must not
+    // bloom; only the white-hot fireball core (~1.0+) stays above it
+    const bloomThr = 0.18 + this.tod.daylightFactor * 0.85 + (this.tod.sunriseFactor + this.tod.sunsetFactor) * 0.12
+    this.renderer.setBloom(
+      bloomCurve(tt) * (0.8 + this.tod.nightFactor * 0.35) * (1 - this.tod.daylightFactor * 0.32),
+      bloomThr,
+    )
+    this.renderer.setExposure(Math.max(0.42, exposureBase * exposureCurve(tt)))
 
     // orbit controls active only in the final scene
     const finalActive = tt >= C.FINAL
@@ -229,6 +273,8 @@ export class SceneManager {
     this.disposed = true
     cancelAnimationFrame(this.raf)
     this.orbit.dispose()
+    this.sky.dispose()
+    this.lighting.dispose()
     this.ground.dispose()
     this.city.dispose()
     this.atmosphere.dispose()

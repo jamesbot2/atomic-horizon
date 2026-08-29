@@ -100,7 +100,7 @@ export class Fireball {
     this.embers.clear()
   }
 
-  update(dt: number, t: number): void {
+  update(dt: number, t: number, dayFactor = 0): void {
     const radius = fireballRadius(t)
     const intensity = fireballIntensity(t)
     const f = Math.max(0, t - 27)
@@ -137,7 +137,7 @@ export class Fireball {
       lobe.visible = appear > 0.05
     }
 
-    const haloFade = 1 - u.uSmokeMix.value * 0.85
+    const haloFade = (1 - u.uSmokeMix.value * 0.85) * (1 - dayFactor * 0.7)
     this.halos.forEach((sprite, i) => {
       const spec = this.HALO_SPECS[i]
       const scale = spec.base + f * spec.growth

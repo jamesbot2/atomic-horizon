@@ -98,8 +98,9 @@ export class Renderer {
     this.resize()
   }
 
-  setBloom(strength: number): void {
+  setBloom(strength: number, threshold = 0.18): void {
     this.bloom.strength = strength
+    this.bloom.threshold = threshold
   }
 
   setExposure(v: number): void {

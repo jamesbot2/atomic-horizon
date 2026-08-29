@@ -21,6 +21,7 @@ export class ApproachScene {
   private payload!: THREE.Group
   private navLights!: THREE.Sprite[]
   private navMats!: THREE.SpriteMaterial[]
+  private modelLights: Array<{ mat: THREE.MeshStandardMaterial; base: number }> = []
 
   private readonly P0 = new THREE.Vector3(38, 20, 30)
   private readonly P1 = new THREE.Vector3(-6, 19, 22)
@@ -28,9 +29,9 @@ export class ApproachScene {
 
   private spawnAccum = 0
 
-  constructor(textures: GeneratedTextures) {
-    this.platform = this.buildPlatform(textures)
-    this.payload = this.buildPayload()
+  constructor(textures: GeneratedTextures, aircraftModel: THREE.Object3D | null, payloadModel: THREE.Object3D | null) {
+    this.platform = this.setupPlatform(textures, aircraftModel)
+    this.payload = this.setupPayload(payloadModel)
     this.payload.visible = false
 
     this.streaks = new Particles(240, textures, { blending: THREE.AdditiveBlending })
@@ -39,9 +40,48 @@ export class ApproachScene {
     this.group.add(this.platform, this.payload, this.streaks.points)
   }
 
-  /* ---------------- geometry builders ---------------- */
+  /** GLB hero model with a primitive fallback (also used when loading fails). */
+  private setupPlatform(textures: GeneratedTextures, model: THREE.Object3D | null): THREE.Group {
+    const g = new THREE.Group()
+    if (model) {
+      // GLB nose points +Y; cinematic forward is -Z, wings stay horizontal
+      const m = model.clone(true)
+      m.rotation.x = -Math.PI / 2
+      m.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.castShadow = true
+          o.receiveShadow = true
+        }
+      })
+      g.add(m)
+      this.modelLights = collectNamedLights(m)
+      this.navLights = []
+      this.navMats = []
+      return g
+    }
+    return this.buildPlatformFallback(textures)
+  }
 
-  private buildPlatform(textures: GeneratedTextures): THREE.Group {
+  private setupPayload(model: THREE.Object3D | null): THREE.Group {
+    const g = new THREE.Group()
+    if (model) {
+      const m = model.clone(true)
+      m.rotation.z = Math.PI // nose points down while falling
+      m.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.castShadow = true
+          o.receiveShadow = true
+        }
+      })
+      g.add(m)
+      return g
+    }
+    return this.buildPayloadFallback()
+  }
+
+  /* ---------------- geometry builders (fallback path) ---------------- */
+
+  private buildPlatformFallback(textures: GeneratedTextures): THREE.Group {
     const g = new THREE.Group()
     const skin = new THREE.MeshBasicMaterial({ color: 0x0b0e12 })
     const panel = new THREE.MeshBasicMaterial({ color: 0x12161c })
@@ -142,7 +182,7 @@ export class ApproachScene {
     return s
   }
 
-  private buildPayload(): THREE.Group {
+  private buildPayloadFallback(): THREE.Group {
     const g = new THREE.Group()
     const skin = new THREE.MeshBasicMaterial({ color: 0x161a20 })
     const panel = new THREE.MeshBasicMaterial({ color: 0x1e242c })
@@ -205,7 +245,14 @@ export class ApproachScene {
     }
     this.platform.position.y += Math.sin(t * 0.7) * 0.25
     this.platform.visible = t < C.DESCENT + 2
-    for (const m of this.navMats) m.opacity = 0.5 + 0.5 * Math.sin(t * 3.1 + m.color.getHex())
+    if (this.navMats.length > 0) {
+      for (const m of this.navMats) m.opacity = 0.5 + 0.5 * Math.sin(t * 3.1 + m.color.getHex())
+    }
+    // GLB emissive nav lights blink via material emissiveIntensity
+    for (let i = 0; i < this.modelLights.length; i++) {
+      const l = this.modelLights[i]
+      l.mat.emissiveIntensity = l.base * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * (3.1 + i * 0.7))))
+    }
 
     // payload lifecycle
     this.payloadVisible = t < C.FLASH
@@ -281,4 +328,18 @@ export class ApproachScene {
       if (o instanceof THREE.Mesh) o.geometry.dispose()
     })
   }
+}
+
+/** Collects named emissive nav-light materials from the GLB for blinking. */
+function collectNamedLights(root: THREE.Object3D): Array<{ mat: THREE.MeshStandardMaterial; base: number }> {
+  const out: Array<{ mat: THREE.MeshStandardMaterial; base: number }> = []
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
+      const name = o.material.name
+      if (name === 'NavRed' || name === 'NavGreen' || name === 'Light') {
+        out.push({ mat: o.material, base: o.material.emissiveIntensity })
+      }
+    }
+  })
+  return out
 }
