@@ -93,27 +93,28 @@ export class Shockwave {
     this.dome.position.y = 0.1
 
     // leading flash ring fades fast, smoke ring lingers
-    this.brightMat.uniforms.uOpacity.value = smooth(f / 0.35) * 0.85 * Math.exp(-f / 1.6)
-    this.smokeMat.uniforms.uOpacity.value = smooth(f / 1.1) * 0.5 * Math.exp(-f / 7)
-    this.domeMat.uniforms.uOpacity.value = smooth(f / 0.3) * 0.22 * Math.exp(-f / 2.4)
+    this.brightMat.uniforms.uOpacity.value = smooth(f / 0.3) * 1.0 * Math.exp(-f / 1.4)
+    this.smokeMat.uniforms.uOpacity.value = smooth(f / 1.1) * 0.55 * Math.exp(-f / 7)
+    this.domeMat.uniforms.uOpacity.value = smooth(f / 0.3) * 0.26 * Math.exp(-f / 2.4)
 
-    // dust front particles ride the leading edge
+    // dust front particles ride the leading edge, biased toward the city
     const rnd = mulberry32(Math.floor(f * 8) + 5)
-    const rate = active ? 30 * Math.exp(-f / 6) + 4 : 0
+    const rate = active ? 42 * Math.exp(-f / 6) + 5 : 0
     let acc = rate * dt
     const v = new THREE.Vector3()
     while (acc >= 1) {
       acc -= 1
-      const ang = rnd() * Math.PI * 2
-      const rr = r * (0.93 + rnd() * 0.07)
-      v.set(Math.cos(ang) * rr, 0.3 + rnd() * 0.9, Math.sin(ang) * rr)
+      // 60% of the front moves toward the horizon (city side)
+      const ang = rnd() < 0.6 ? -Math.PI / 2 + (rnd() - 0.5) * 1.9 : rnd() * Math.PI * 2
+      const rr = r * (0.92 + rnd() * 0.08)
+      v.set(Math.cos(ang) * rr, 0.25 + rnd() * 1.1, Math.sin(ang) * rr)
       this.dust.spawn({
         pos: v,
-        vel: new THREE.Vector3(Math.cos(ang) * (2.5 + rnd() * 3), 0.6 + rnd() * 1.4, Math.sin(ang) * (2.5 + rnd() * 3)),
-        life: 2.2 + rnd() * 3,
-        size0: 1.6 + rnd() * 1.6,
-        size1: 2.2 + rnd() * 2,
-        tint: 0.15 + rnd() * 0.3,
+        vel: new THREE.Vector3(Math.cos(ang) * (2.5 + rnd() * 3.5), 0.5 + rnd() * 1.6, Math.sin(ang) * (2.5 + rnd() * 3.5)),
+        life: 2.6 + rnd() * 3.4,
+        size0: 1.8 + rnd() * 1.8,
+        size1: 2.6 + rnd() * 2.2,
+        tint: 0.12 + rnd() * 0.3,
         grav: 0.15,
         drag: 0.3,
       })

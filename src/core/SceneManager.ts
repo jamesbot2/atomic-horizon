@@ -98,7 +98,7 @@ export class SceneManager {
 
     this.scene.add(
       this.ground.mesh,
-      this.city.mesh,
+      this.city.group,
       this.atmosphere.group,
       this.approach.group,
       this.drop.group,
@@ -133,6 +133,7 @@ export class SceneManager {
     this.approach.onSeek()
     this.drop.onSeek()
     this.detonation.onSeek()
+    this.atmosphere.onSeek()
     this.audioSeek?.()
     this.cameraCtrl.orbitActive = false
     this.orbit.enabled = false
@@ -160,7 +161,7 @@ export class SceneManager {
 
     this.approach.update(dt, tt)
     this.drop.update(dt, tt)
-    this.detonation.update(dt, tt, this.renderer.height)
+    this.detonation.update(dt, tt, this.renderer.height, this.camera.position)
 
     // atmosphere state
     const dust = dustLevel(tt)
@@ -168,7 +169,7 @@ export class SceneManager {
     const fog = this.scene.fog as THREE.FogExp2
     fog.color.copy(this.fogColor)
     fog.density = fogDensity(tt)
-    this.atmosphere.update(tt)
+    this.atmosphere.update(dt, tt)
     this.ground.update(tt, this.fogColor, dust)
     this.city.update(tt, this.fogColor, dust)
 

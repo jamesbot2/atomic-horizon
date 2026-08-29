@@ -19,10 +19,12 @@ interface RowSpec {
 
 /**
  * Procedural distant city — instanced dark boxes with heights and clusters
- * from a seeded RNG. Lit from behind by the fictional detonation glow.
+ * from a seeded RNG, plus a few detailed hero towers (stepped stacks and
+ * antenna spires) that shape the skyline. Lit from behind by the fictional
+ * detonation glow.
  */
 export class City {
-  readonly mesh: THREE.InstancedMesh
+  readonly group = new THREE.Group()
   private material: THREE.ShaderMaterial
 
   constructor() {
@@ -73,8 +75,39 @@ export class City {
       }
     }
     mesh.instanceMatrix.needsUpdate = true
-    this.mesh = mesh
+    this.group.add(mesh)
     this.material = mat
+    this.buildHeroTowers(mat)
+  }
+
+  /** A few landmark towers so the skyline is not pure boxes. */
+  private buildHeroTowers(mat: THREE.ShaderMaterial): void {
+    const specs: Array<{ x: number; z: number; steps: number[] }> = [
+      { x: -16, z: -70, steps: [7, 5.4, 4.1, 2.8] }, // stepped monolith
+      { x: 2, z: -70, steps: [8, 6.5] }, // twin block
+      { x: 18, z: -70, steps: [6.5, 5.2, 3.6] },
+      { x: -32, z: -70, steps: [5.5, 4.2] },
+      { x: 30, z: -70, steps: [5.8, 4.6, 3.2] },
+    ]
+    for (const spec of specs) {
+      let y = 0
+      for (let i = 0; i < spec.steps.length; i++) {
+        const h = spec.steps[i]
+        const w = 3.2 - i * 0.5
+        const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), mat)
+        box.position.set(spec.x, y + h / 2, spec.z)
+        this.group.add(box)
+        y += h
+      }
+      // antenna spire
+      const spire = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.6, 0.16), mat)
+      spire.position.set(spec.x, y + 2.3, spec.z)
+      this.group.add(spire)
+      // roof cap
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.35, 1.6), mat)
+      cap.position.set(spec.x, y + 0.18, spec.z)
+      this.group.add(cap)
+    }
   }
 
   update(t: number, fogColor: THREE.Color, dust: number): void {
@@ -86,7 +119,9 @@ export class City {
   }
 
   dispose(): void {
-    this.mesh.geometry.dispose()
+    this.group.traverse((o) => {
+      if (o instanceof THREE.Mesh || o instanceof THREE.InstancedMesh) o.geometry.dispose()
+    })
     this.material.dispose()
   }
 }

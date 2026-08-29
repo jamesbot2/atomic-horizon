@@ -86,4 +86,23 @@ sceneManager.start()
 hud.feedText('DETONATION TERMINAL v1.1.0 — FICTIONAL CINEMATIC SIMULATION')
 hud.feedText('AUDIO SYSTEM LOCKED — PRESS ANY KEY TO ENABLE')
 hud.setAudio(false, false, audio.volume)
+
+/* ---------------- debug / verification handle ---------------- */
+
+declare global {
+  interface Window {
+    __atomic?: {
+      timeline: SceneManager['timeline']
+      audio: AudioManager
+      seekTo: (t: number) => void
+    }
+  }
+}
+
+window.__atomic = {
+  timeline: sceneManager.timeline,
+  audio,
+  seekTo: (t) => sceneManager.seekTo(t),
+}
+
 void formatTimelineTime

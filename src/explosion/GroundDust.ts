@@ -29,7 +29,9 @@ export class GroundDust {
     const rnd = mulberry32(5551)
     this.cells = []
     for (let i = 0; i < count; i++) {
-      this.cells.push({ ang: rnd() * Math.PI * 2, dist: rnd(), u: rnd(), seed: rnd() * 30, size: 1.6 + rnd() * 2.2 })
+      // denser toward the horizon (city side, -z) for depth
+      const ang = rnd() < 0.62 ? -Math.PI / 2 + (rnd() - 0.5) * 2.2 : rnd() * Math.PI * 2
+      this.cells.push({ ang, dist: Math.pow(rnd(), 0.7), u: rnd(), seed: rnd() * 30, size: 1.6 + rnd() * 2.2 })
     }
 
     const geo = new THREE.BufferGeometry()

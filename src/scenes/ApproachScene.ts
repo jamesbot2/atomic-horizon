@@ -5,9 +5,10 @@ import type { GeneratedTextures } from '../core/Textures'
 import { Particles } from '../explosion/Particles'
 
 /**
- * Abstract delivery platform + generic fictional payload.
- * Deliberately NOT a realistic aircraft or weapon — a dark silhouette
- * of boxes with blinking nav lights, and a capsule-shaped object.
+ * Fictional high-altitude delivery platform + generic cinematic payload.
+ * NOT a real aircraft or weapon: an original multi-part silhouette with
+ * wings, engines, tail, canopy, antenna and panel variation — external
+ * detail only, for cinematic framing.
  */
 export class ApproachScene {
   readonly group = new THREE.Group()
@@ -16,10 +17,10 @@ export class ApproachScene {
   payloadPos = new THREE.Vector3()
   payloadVisible = true
 
-  private platform: THREE.Group
-  private payload: THREE.Group
-  private navLights: THREE.Sprite[]
-  private navMats: THREE.SpriteMaterial[]
+  private platform!: THREE.Group
+  private payload!: THREE.Group
+  private navLights!: THREE.Sprite[]
+  private navMats!: THREE.SpriteMaterial[]
 
   private readonly P0 = new THREE.Vector3(38, 20, 30)
   private readonly P1 = new THREE.Vector3(-6, 19, 22)
@@ -28,28 +29,85 @@ export class ApproachScene {
   private spawnAccum = 0
 
   constructor(textures: GeneratedTextures) {
-    // platform silhouette
-    this.platform = new THREE.Group()
-    const dark = new THREE.MeshBasicMaterial({ color: 0x0a0d10 })
-    const box = (w: number, h: number, d: number, x: number, y: number, z: number): void => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), dark)
+    this.platform = this.buildPlatform(textures)
+    this.payload = this.buildPayload()
+    this.payload.visible = false
+
+    this.streaks = new Particles(240, textures, { blending: THREE.AdditiveBlending })
+    this.streaks.setGlobalAlpha(0.6)
+
+    this.group.add(this.platform, this.payload, this.streaks.points)
+  }
+
+  /* ---------------- geometry builders ---------------- */
+
+  private buildPlatform(textures: GeneratedTextures): THREE.Group {
+    const g = new THREE.Group()
+    const skin = new THREE.MeshBasicMaterial({ color: 0x0b0e12 })
+    const panel = new THREE.MeshBasicMaterial({ color: 0x12161c })
+    const dark = new THREE.MeshBasicMaterial({ color: 0x080a0d })
+    const glass = new THREE.MeshBasicMaterial({ color: 0x101c26 })
+
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): void => {
+      const m = new THREE.Mesh(geo, mat)
       m.position.set(x, y, z)
-      this.platform.add(m)
+      m.rotation.set(rx, ry, rz)
+      g.add(m)
     }
-    box(7, 1.1, 1.5, 0, 0.6, 0) // fuselage
-    box(9.5, 0.22, 2.2, 0, 0.45, 0) // wing
-    box(1.2, 2.6, 1.1, -3.2, 1.6, 0) // tail fin
-    box(2.4, 0.4, 0.7, -3.4, 0.2, 0) // tail plane
-    box(0.9, 0.9, 0.9, -2.2, 0.9, 0) // engine block
+
+    // swept wing (tapered extruded planform, centered on the fuselage)
+    const wingShape = this.sweptWingShape(8.6, 1.7, 4.4, 0.9)
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.16, bevelEnabled: false })
+    wingGeo.translate(-4.3, 0, -0.08)
+    add(wingGeo, skin, 0, 0.42, 0, 0.03, 0, 0)
+    // right/left engine nacelles under wings
+    for (const side of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.34, 0.36, 2.4, 12), panel, side * 2.7, -0.62, 0.35, 0, 0, Math.PI / 2)
+      add(new THREE.TorusGeometry(0.34, 0.06, 8, 20), dark, side * 2.7, -0.62, -0.88, 0, 0, 0)
+      add(new THREE.ConeGeometry(0.16, 0.5, 10), dark, side * 2.7, -0.62, 1.55, 0, 0, -Math.PI / 2)
+    }
+
+    // fuselage: tapered nose -> mid barrel -> rear taper
+    add(new THREE.ConeGeometry(0.55, 2.6, 14), panel, 0, 0.4, 4.2, 0, 0, -Math.PI / 2)
+    add(new THREE.CylinderGeometry(0.56, 0.62, 4.4, 14), skin, 0, 0.4, 1.4, 0, 0, Math.PI / 2)
+    add(new THREE.CylinderGeometry(0.62, 0.62, 3.6, 14), panel, 0, 0.4, -2.4, 0, 0, Math.PI / 2)
+    add(new THREE.CylinderGeometry(0.62, 0.3, 2.8, 14), skin, 0, 0.4, -5.4, 0, 0, Math.PI / 2)
+    // tail cone
+    add(new THREE.ConeGeometry(0.3, 0.9, 12), dark, 0, 0.4, -7.1, 0, 0, Math.PI / 2)
+
+    // cockpit canopy + spine fairing
+    add(new THREE.BoxGeometry(0.7, 0.5, 1.7), glass, 0, 1.0, 2.6)
+    add(new THREE.BoxGeometry(0.5, 0.24, 5.2), skin, 0, 0.95, -0.2)
+
+    // vertical tail + horizontal stabilizers
+    const finShape = new THREE.Shape()
+    finShape.moveTo(0, 0)
+    finShape.lineTo(0.5, 1.7)
+    finShape.lineTo(0.35, 1.75)
+    finShape.lineTo(0.12, 0.9)
+    finShape.lineTo(0, 0.85)
+    finShape.closePath()
+    const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.1, bevelEnabled: false })
+    finGeo.translate(0, 0, -0.05)
+    add(finGeo, skin, 0, 0.35, -6.2)
+    for (const side of [-1, 1]) {
+      const stab = this.sweptWingShape(2.3, 0.55, 1.1, 0.4)
+      const stabGeo = new THREE.ExtrudeGeometry(stab, { depth: 0.09, bevelEnabled: false })
+      stabGeo.translate(0, 0, -0.045)
+      add(stabGeo, panel, side * 1.35, 0.55, -6.4, 0, 0, side === 1 ? Math.PI : 0)
+    }
+
+    // antenna + sensor bumps
+    add(new THREE.BoxGeometry(0.05, 0.05, 0.8), dark, 0, 1.35, -4.6)
+    add(new THREE.BoxGeometry(0.24, 0.12, 0.6), panel, 0, -0.75, -0.6)
 
     // nav lights
     this.navLights = []
     this.navMats = []
     const lightSpecs: Array<[number, number, number, number]> = [
-      // x, y, z, color
-      [3.6, 0.5, 0, 0xff5040],
-      [-3.8, 0.5, 0, 0x40ff70],
-      [0, 1.3, 0, 0xffb040],
+      [4.5, 0.4, 0, 0xff5040],
+      [-4.5, 0.4, 0, 0x40ff70],
+      [0, 1.85, 0, 0xffb040],
     ]
     for (const [x, y, z, color] of lightSpecs) {
       const mat = new THREE.SpriteMaterial({
@@ -62,33 +120,75 @@ export class ApproachScene {
       })
       const s = new THREE.Sprite(mat)
       s.position.set(x, y, z)
-      s.scale.setScalar(0.55)
-      this.platform.add(s)
+      s.scale.setScalar(0.5)
+      g.add(s)
       this.navLights.push(s)
       this.navMats.push(mat)
     }
 
-    // payload (generic capsule + fins)
-    this.payload = new THREE.Group()
-    const bodyMat = new THREE.MeshBasicMaterial({ color: 0x14181c })
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 1.5, 12), bodyMat)
-    body.position.y = -0.75
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 12), bodyMat)
-    nose.position.y = 0.2
-    const finMat = new THREE.MeshBasicMaterial({ color: 0x1d232a })
-    for (let i = 0; i < 4; i++) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.4), finMat)
-      fin.position.set(Math.cos((i * Math.PI) / 2) * 0.24, -1.1, Math.sin((i * Math.PI) / 2) * 0.24)
-      this.payload.add(fin)
-    }
-    this.payload.add(body, nose)
-    this.payload.visible = false
-
-    this.streaks = new Particles(240, textures, { blending: THREE.AdditiveBlending })
-    this.streaks.setGlobalAlpha(0.6)
-
-    this.group.add(this.platform, this.payload, this.streaks.points)
+    return g
   }
+
+  /** Original swept-wing planform used for wings and stabilizers. */
+  private sweptWingShape(span: number, rootChord: number, tipChord: number, sweep: number): THREE.Shape {
+    const s = new THREE.Shape()
+    s.moveTo(0, 0)
+    s.lineTo(span * 0.28, sweep)
+    s.lineTo(span, sweep + tipChord * 0.5)
+    s.lineTo(span, sweep - tipChord * 0.5)
+    s.lineTo(span * 0.28, sweep - rootChord)
+    s.lineTo(0, -rootChord)
+    s.closePath()
+    return s
+  }
+
+  private buildPayload(): THREE.Group {
+    const g = new THREE.Group()
+    const skin = new THREE.MeshBasicMaterial({ color: 0x161a20 })
+    const panel = new THREE.MeshBasicMaterial({ color: 0x1e242c })
+    const dark = new THREE.MeshBasicMaterial({ color: 0x0c0f13 })
+
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): void => {
+      const m = new THREE.Mesh(geo, mat)
+      m.position.set(x, y, z)
+      m.rotation.set(rx, ry, rz)
+      g.add(m)
+    }
+
+    // body: nose -> cylinder -> aft flare, with seam rings
+    add(new THREE.ConeGeometry(0.28, 0.55, 12), skin, 0, 0.32, 0)
+    add(new THREE.CylinderGeometry(0.28, 0.28, 1.15, 12), panel, 0, -0.42, 0)
+    add(new THREE.CylinderGeometry(0.28, 0.24, 0.5, 12), skin, 0, -1.2, 0)
+    add(new THREE.ConeGeometry(0.24, 0.45, 12), dark, 0, -1.66, 0, 0, 0, Math.PI)
+    add(new THREE.TorusGeometry(0.28, 0.025, 6, 16), dark, 0, -0.98, 0, 0, 0, Math.PI / 2)
+    add(new THREE.TorusGeometry(0.275, 0.02, 6, 16), dark, 0, 0.05, 0, 0, 0, Math.PI / 2)
+
+    // four swept fins + rear ring
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2
+      const shape = new THREE.Shape()
+      shape.moveTo(0, 0)
+      shape.lineTo(0.62, 0.1)
+      shape.lineTo(0.62, -0.5)
+      shape.lineTo(0, -0.52)
+      shape.closePath()
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.035, bevelEnabled: false })
+      geo.translate(0, 0, -0.017)
+      const fin = new THREE.Mesh(geo, panel)
+      fin.position.set(Math.cos(ang) * 0.2, -1.28, Math.sin(ang) * 0.2)
+      fin.rotation.y = -ang
+      g.add(fin)
+    }
+    add(new THREE.TorusGeometry(0.2, 0.05, 8, 16), dark, 0, -1.48, 0, 0, 0, Math.PI / 2)
+
+    // attachment lug + wear panel
+    add(new THREE.BoxGeometry(0.1, 0.08, 0.3), dark, 0, 0.5, 0)
+    add(new THREE.BoxGeometry(0.34, 0.02, 0.9), dark, 0, -0.6, 0)
+
+    return g
+  }
+
+  /* ---------------- lifecycle ---------------- */
 
   get pointsCount(): number {
     return this.streaks.count
@@ -112,12 +212,10 @@ export class ApproachScene {
     this.payload.visible = this.payloadVisible
 
     if (t < C.RELEASE) {
-      // attached under the platform
       this.payloadPos.copy(this.platform.position).add(new THREE.Vector3(0, -1.9, 0))
       this.payload.position.copy(this.payloadPos)
       this.payload.rotation.set(0, 0, 0)
     } else if (t < C.DESCENT) {
-      // separation: slow initial drop with forward momentum
       const u = (t - C.RELEASE) / (C.DESCENT - C.RELEASE)
       const x = this.platform.position.x + (0 - this.platform.position.x) * u * 0.5
       const y = this.platform.position.y - 1.9 - 1.6 * smooth(u)
@@ -126,7 +224,6 @@ export class ApproachScene {
       this.payload.position.copy(this.payloadPos)
       this.payload.rotation.z += dt * 0.9
     } else if (t < C.FLASH) {
-      // accelerating fall toward the city centre (fictional ease-in)
       const u = (t - C.DESCENT) / (C.FLASH - C.DESCENT)
       const e = easeIn(u)
       const x = (1 - e) * this.payloadPos.x
