@@ -22,22 +22,37 @@ a terminal controlling a mysterious atmospheric detonation simulation.
 
 - **Full cinematic timeline** — approach → release → free fall → descent →
   flash → fireball → shockwave → column → mushroom cloud → final dark scene.
-- **Procedural mushroom cloud** — hybrid multi-layer system: ~580 noise-driven
-  cloud cells (cap, stem glow, stem smoke, underside glow, outer smoke, base
-  skirt) + ember particles. No solid primitives, no textures from files —
-  everything is generated at runtime and evolves continuously.
+- **Interactive timeline bar** — scrub/drag to any second (forward and
+  backward), phase jump chips (1–7), phase markers, playback speed
+  (0.25×–2×, persisted), time/phase readout. Scrubbing pauses and resumes
+  automatically; the visual state at any T is deterministic.
+- **Synchronized procedural soundscape** — fully generated with the Web
+  Audio API (zero audio files): layered rumble, gusting wind, tension tone,
+  release thump, flash crack, delayed low-frequency boom, shockwave swell.
+  One-shot events fire exactly once per crossing; seeks, scrubbing and
+  speed changes stay in sync. Autoplay-safe: unlocks on the first user
+  gesture. M mute, +/− volume (persisted), AUDIO/MASTER telemetry.
+- **Procedural mushroom cloud** — hybrid multi-layer system: ~1100
+  noise-driven cloud cells (hot core, inner/mid/outer cap shells, rim
+  turbulence, stem glow/smoke, underside glow, base skirt) + deterministic
+  ember sparks + rolling macro rim masses. Dark smoke occludes the hot
+  interior with camera-aware depth modulation — it reads as a massive
+  turbulent volume, not a particle beam.
 - **Layered turbulent fireball** — GLSL simplex-noise displaced core with
-  white-hot → smoke color ramp, three additive glow halos, rising embers.
+  white→yellow→orange→smoke age ramp, four secondary fire lobes, three
+  additive glow halos, rising embers.
 - **Cinematic postprocessing** — UnrealBloom, ACES tone mapping, film grain,
   chromatic aberration, vignette, scanlines, animated exposure and a
-  screen-space flash overlay.
-- **Procedural environment** — instanced dark city skyline (shader side-lit by
-  the glow), grid ground with scorch, stars, horizon haze, descent cloud banks.
+  screen-space flash overlay with whiteout recovery.
+- **Procedural environment** — original multi-part fictional aircraft and
+  payload prop, instanced dark city skyline with hero towers (shader
+  side-lit by the glow), noise-displaced terrain with scorch, stars, horizon
+  haze, descent cloud banks, drifting ash.
 - **Terminal HUD** — fictional diagnostics, event feed, countdown, telemetry
-  (SCENE / T / FPS / PTS / RES), letterbox bars, CRT flicker.
-- **Deterministic timeline** — every visual state is a pure function of time:
-  pause freezes everything, seeking replays identically.
+  (SCENE / T / FPS / PTS / RES / AUDIO), letterbox bars, CRT flicker.
 - **Responsive** — desktop-first (2560×1440 → 1366×768), usable on mobile.
+
+All visual assets are procedural — see [docs/ASSETS.md](docs/ASSETS.md).
 
 ## Visual design
 
@@ -66,8 +81,12 @@ a terminal controlling a mysterious atmospheric detonation simulation.
 | `R`       | Restart the whole simulation      |
 | `F`       | Toggle fullscreen                 |
 | `H`       | Toggle HUD                        |
-| `M`       | Mute (audio stub — see below)     |
-| Mouse     | Orbit the camera in the final scene |
+| `M`       | Mute / unmute                     |
+| `+` / `-` | Master volume up / down (persisted) |
+| Mouse     | Drag the timeline to scrub; orbit the camera in the final scene |
+
+Timeline bar: click/drag anywhere on the track to jump, chips jump to
+scenes, speed buttons switch 0.25×/0.5×/1×/2×.
 
 ## Timeline (cinematic values only)
 
@@ -88,22 +107,22 @@ a terminal controlling a mysterious atmospheric detonation simulation.
 
 ```
 src/
-  main.ts                     # boot wiring
+  main.ts                     # boot wiring, debug handle
   core/
     Renderer.ts               # WebGL renderer + postprocessing chain
     SceneManager.ts           # composition root, render loop
-    TimelineController.ts     # deterministic cinematic timeline
+    TimelineController.ts     # deterministic cinematic timeline + speed
     CameraController.ts       # keyframed shots, smoothing, shake
+    AudioManager.ts           # procedural WebAudio soundscape
     Curves.ts                 # all fictional animation curves
     Noise.ts                  # deterministic value-noise / fbm
     Textures.ts               # canvas-generated puff/glow textures
-    AudioManager.ts           # audio stub (structured for later)
   scenes/
-    ApproachScene.ts          # platform + payload + streaks
+    ApproachScene.ts          # detailed fictional aircraft + payload
     DropSequence.ts           # descent clouds, wind particles
     DetonationSequence.ts     # fireball/shockwave/cloud composition
   explosion/
-    Fireball.ts               # noise-displaced core + halos + embers
+    Fireball.ts               # noise-displaced core + lobes + halos + embers
     Shockwave.ts              # rings + dome + dust front
     MushroomCloud.ts          # hybrid multi-layer cloud cells
     GroundDust.ts             # lingering ground dust field
@@ -111,7 +130,7 @@ src/
   environment/
     Ground.ts / City.ts / Atmosphere.ts
   ui/
-    HUD.ts / Controls.ts
+    HUD.ts / TimelineUI.ts / Controls.ts
   shaders/
     fireball.vert/.frag  cloud.vert/.frag  city.vert/.frag
     ground.vert/.frag    shock.vert/.frag
@@ -121,18 +140,25 @@ src/
 ## Performance strategy
 
 - `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))`
-- the entire cloud is ~6 GPU point layers (one draw call each) with CPU-side
+- the entire cloud is ~10 GPU point layers (one draw call each) with CPU-side
   per-cell placement — no per-cell objects, no physics
-- city is a single `InstancedMesh`
+- city is a single `InstancedMesh`; aircraft/payload are merged geometry groups
 - all textures generated once on a canvas; no network assets
 - deterministic systems mean zero allocation churn in steady state
 - all geometries/materials disposed on teardown
 
 ## Audio
 
-Sound is intentionally not included yet. `src/core/AudioManager.ts` is a stub
-with the mute toggle (M) already wired, so audio tracks can be added later
-without restructuring — they would be driven by the same timeline events.
+The complete soundscape is synthesized live with the Web Audio API — see
+`src/core/AudioManager.ts`. No audio files, no copyrighted material.
+
+- continuous layers: low rumble, gusting band-pass wind, detuned tension tone
+- one-shot events (windowed, fire once per crossing): release thump, flash
+  crack at T+27, delayed boom at T+28.1 (cinematic delay), shockwave swell
+- synchronized with the timeline: pause fades out, resume fades in, seeks
+  reset one-shot guards, playback speed does not distort pitch
+- autoplay policy respected: everything stays silent until the first user
+  gesture, then `AUDIO: ACTIVE` appears in the telemetry
 
 ## Local development
 
