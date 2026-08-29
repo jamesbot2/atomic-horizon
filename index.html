@@ -57,6 +57,20 @@
 
         <div id="announce" aria-hidden="true"></div>
 
+        <div id="tod-panel">
+          <span class="tod-tag">ENVIRONMENT</span>
+          <span class="tod-tag">LOCAL TIME</span>
+          <span id="tod-clock">18:30</span>
+          <span class="tod-tag">DAY PHASE</span>
+          <span id="tod-phase">NIGHT</span>
+          <div class="tod-track">
+            <span class="tod-edge">00:00</span>
+            <input type="range" id="tod-slider" min="0" max="1439" step="1" aria-label="time of day" />
+            <span class="tod-edge">23:59</span>
+          </div>
+          <div id="tod-presets" class="tod-presets"></div>
+        </div>
+
         <div id="timeline">
           <div class="tl-row">
             <div class="tl-phases" id="tl-phases"></div>
@@ -77,6 +91,14 @@
             <b id="hud-status" class="st-run">RUNNING</b>
           </div>
         </div>
+      </div>
+
+      <!-- terminal loading screen -->
+      <div id="boot">
+        <div class="boot-title">ATOMIC HORIZON</div>
+        <div class="boot-sub">INITIALIZING VISUAL SYSTEM</div>
+        <div id="boot-lines"></div>
+        <div id="boot-enter" class="boot-enter hidden">[ ENTER SIMULATION ]</div>
       </div>
 
       <!-- CRT layers -->
